@@ -5,6 +5,7 @@ import type { Names } from "./names.ts";
 import {
   type Place,
   fitCanvas,
+  isPrinting,
   penFor,
   readBox,
   readEnd,
@@ -62,6 +63,7 @@ export class Stills {
 
   /** Notes the scene that fills most of the screen. */
   private remember(): void {
+    if (isPrinting()) return;
     const middle = window.innerHeight / 2;
     const still = this.stills.find(({ el }) => el.getBoundingClientRect().bottom > middle);
     this.kept = { scene: still ? sceneId(still.el) : "download", end: readEnd(middle) };
@@ -72,7 +74,9 @@ export class Stills {
   }
 
   refresh(): void {
+    if (isPrinting()) return;
     this.transcript.render(2, -1);
+    this.names.measure();
     for (const { el, canvas, pen } of this.stills) {
       const { rest } = SCENES[sceneId(el)];
       const scenery = buildScenery(readBox(el, this.transcript, sceneEl("text")));

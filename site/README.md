@@ -21,7 +21,7 @@ pnpm draw      # only when a drawing changes: rewrites the still SVGs in public/
 |---|---|
 | [`index.html`](index.html) | All the words, and the script that picks the layout before the first paint |
 | [`src/story/timeline.ts`](src/story/timeline.ts) | When each scene happens, as pure functions of the scroll position |
-| [`src/story/pictures/`](src/story/pictures/) | One file per picture the tiles make |
+| [`src/story/pictures/`](src/story/pictures/) | One file per picture the tiles make: knife, photo, pages, film strip, sound bars, words, computer |
 | [`src/story/moves.ts`](src/story/moves.ts) | How the tiles get from one picture to the next |
 | [`src/story/scenery.ts`](src/story/scenery.ts) | Where each picture sits for a given window |
 | [`src/story/draw.ts`](src/story/draw.ts) | Draws all the tiles for one moment |
@@ -29,6 +29,7 @@ pnpm draw      # only when a drawing changes: rewrites the still SVGs in public/
 | [`src/story/film.ts`](src/story/film.ts) | The pinned, moving version: scroll, captions, links |
 | [`src/story/stills.ts`](src/story/stills.ts) | The still version, one screen per scene |
 | [`src/story/story.ts`](src/story/story.ts) | Picks between the two |
+| [`tests/`](tests/) | The clock, the pictures, and the passages between them that must stay in order |
 
 `public/app-*.webp` are screenshots of the app's real interface with example files.
 

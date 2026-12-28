@@ -28,12 +28,12 @@ readable order.
 | Scene | What the tiles do | What the page says |
 |---|---|---|
 | `hero` | The pocket knife from the logo; its tools swing open when the page loads | A pocket knife for your files. |
-| `image` | Stream off the tools and paint a photo, row by row. The photo shrinks while a wave turns its tiles over: a HEIC becomes a smaller JPG | Photos that open anywhere. |
-| `pdf` | The photo is cut into four strips, each dealt as a page. The pages go on one pile, are squeezed, then locked | Loose pages, one PDF. |
-| `media` | The pile is pulled out to both sides as a film strip, which feeds itself into its own sound | Keep just the sound. |
-| `text` | The sound bars fall over like dominoes and lie down as a block under each word | Speech, written down. |
-| `private` | The words are picked up from the last one back and stacked as a folder with both files in it | Nothing leaves your PC. |
-| `download` | The folder's front becomes the handle and the rest runs out into the tools, which click into place beside the button | Download Toolzy. |
+| `image` | Stream off the tools and paint a photo, row by row. The photo shrinks while a wave turns its tiles over: a HEIC becomes a smaller JPG, inside the outline of its old size, with the name and size of both | Photos that open anywhere. |
+| `pdf` | The photo is cut into four strips, each dealt as a page. The four pages lie still, then go on one pile, are squeezed inside the outline of the old size, and locked | Loose pages, one PDF. |
+| `media` | The locked page moves up and a film is pulled out from behind it to both sides, taking the page along column by column, the lock last. The film shows a birthday cake whose candles are blown out. It then feeds itself into its own sound | Keep just the sound. |
+| `text` | The sound bars fall over like dominoes and lie down as a block under each word. Here the words are the picture: they are large, and the heading is small | Speech, written down. |
+| `private` | The words are picked up from the last one back and build a computer: stand, frame, taskbar, then a folder on its screen with the sound file in it. The text file drops in beside it | Nothing leaves your PC. |
+| `download` | The folder becomes the handle, the files the small tools and the screen's frame the big blade. The tools click into place beside the button | Download Toolzy. |
 
 ## 2. Business rules
 
@@ -49,14 +49,22 @@ readable order.
 5. **The drawing settles.** Ambient movement fades out about 4 s after the last scroll or pointer
    move, and drawing stops while the stage is off-screen or the tab is hidden.
 6. **Order, never a blizzard.** Tiles leave and arrive by rows, columns or a sweep. A path may
-   curve; it is never random.
+   curve; it is never random. What lies in front stays in front: a tile that covers others takes
+   its own bit of paper along when it leaves, so a picture opens up piece by piece and nothing
+   behind it appears in a single frame.
 7. **Text and drawing never share a spot** where a scene rests: each picture gets the part of the
-   window its caption leaves free.
+   window its caption leaves free. A caption comes in once the tiles have passed its place.
+   Every finished picture rests: the computer for at least 0.8 screens, the smaller photo and the
+   four loose pages for about 0.4.
 8. **Flat.** No glow, blur, gradient, glass or drop shadow.
 9. **Facts only.** Every claim must be true in the feature specs and in the latest release. Only
    Windows builds are published, so the page offers only Windows. File names, sizes and the
    transcript are examples, not results or testimonials.
-10. **Fonts are self-hosted**, so opening the page contacts no third party.
+10. **Replaced photos are mentioned.** The app writes a converted image beside its source under the
+    same name ([image-conversion.md](image-conversion.md)), so saving a photo in the format it already has
+    replaces the original. The page says so among its facts and never promises a second file in
+    every case.
+11. **Fonts are self-hosted**, so opening the page contacts no third party.
 
 ## 3. Edge cases
 
@@ -65,8 +73,15 @@ readable order.
 - Keyboard focus on a link of a scene that is not showing scrolls to that scene.
 - Rotating a phone, zooming or resizing keeps the reader in the same scene, and swaps between the
   pinned and the still layout when the captions stop or start to fit.
-- Windows contrast themes: the tiles take the theme's own colours, and the transcript is only
-  painted during its scene.
+- Coming back to the story from the section below, or from another tab, shows the scene the scroll
+  position asks for at once: nothing is drawn while the stage is away, so it must not replay.
+- Large browser text (200%): file names and captions keep inside the window, and when a caption
+  no longer fits beside its drawing the still layout takes over, with room kept for each drawing.
+- Printing gives the plain stacked text with the still knife, whatever the layout on screen, and
+  leaves the reader where they were.
+- Names that change in the drawing ("becomes IMG_2041.jpg") say so to a screen reader too.
+- Windows contrast themes: the tiles take the theme's own colours, the transcript is only painted
+  during its scene, and each word covers its own tiles.
 - Resizing or a late font load measures the transcript again, since its tiles lie under the real
   line breaks. A longer sentence gets fewer rows of tiles per word, never more than 1,200 tiles.
 
@@ -77,15 +92,18 @@ The pictures are drawn in code, in [`site/src/story/pictures/`](../../site/src/s
 same tiles. Run it when the knife, a tile colour or a mosaic changes, and refresh
 `public/og.png` (the hero at 1200x630) by hand.
 
-`public/app-*.webp` are screenshots of the real interface (v0.1.19) with example files. Replace
-them when those screens change.
+`public/app-*.webp` are screenshots of the real interface (v0.1.19) with example files and the
+app's own labels, such as the names and sizes of the speech models. Replace them when those screens
+change.
 
 ## 5. Testing checklist
 
 - [x] `pnpm test`: captions show in full at rest and never overlap; every picture uses all the
-      tiles and stays on the screen; no tile is lost between two pictures
-- [x] The page looks right at 1920x1080, 1440x900, 1024x768, 844x390, 390x844 and 360x740
-- [x] Reduced motion, no JavaScript and contrast themes show all the text
+      tiles and stays on the screen; no tile is lost between two pictures; the finished pictures
+      rest; the film leaves its page in order; the corkscrew stands clear of the blade; the page
+      mentions replaced photos
+- [x] The page looks right at 1920x1080, 1440x900, 1024x768, 768x1024, 844x390, 390x844 and 360x740
+- [x] Reduced motion, no JavaScript, contrast themes, 200% browser text and paper show all the text
 
 ## 6. Out of scope
 

@@ -1,3 +1,6 @@
+// The pocket knife from the logo, drawn in cells. Each tool is a rigid piece of the mosaic that
+// turns on the pin at the end of the handle and folds away inside it.
+
 import {
   type Area,
   BLUE,
@@ -7,13 +10,11 @@ import {
   type Moment,
   type Picture,
   SKY,
-  TILES,
   type Tile,
   cellFor,
+  layersBy,
   withSpares,
 } from "../tiles.ts";
-// The pocket knife from the logo, drawn in cells. Each tool is a rigid piece of the mosaic that
-// turns on the pin at the end of the handle and folds away inside it.
 import { clamp01, lerp, ramp, setAt, snap, swungAt } from "../timeline.ts";
 
 /** Handle size, and how far the longest tool rises above it. */
@@ -66,9 +67,12 @@ const SMALL_BELLY = [
   [37, 3],
 ] as const;
 
-/** The corkscrew's wire, as points `[u, v]`: a straight shank, then the turns of the screw. */
-const WIRE = Array.from({ length: 600 }, (_, i): [number, number] => {
-  const turned = Math.max(0, i * 0.05 - 6) * 0.86;
+/**
+ * The corkscrew's wire, as points `[u, v]`: a straight shank, then the turns of the screw. Just
+ * short enough to fold away inside the handle.
+ */
+const WIRE = Array.from({ length: 566 }, (_, i): [number, number] => {
+  const turned = Math.max(0, i * 0.05 - 9.4) * 0.86;
   return [7 + i * 0.05 - 1.4 * Math.sin(turned) * Math.cos(turned), 2.9 * Math.sin(turned)];
 });
 const onWire = (u: number, v: number) =>
@@ -86,7 +90,8 @@ const TOOLS: readonly Tool[] = [
     },
   },
   {
-    pin: 39.5,
+    // Left of the blade's pin and with a long shank, so its turns stay well clear of the blade.
+    pin: 37.4,
     open: degrees(113),
     folded: degrees(180),
     shape(u, v) {
@@ -149,8 +154,8 @@ export const knifeKeys = Float32Array.from(KNIFE_CELLS, ({ tool, u, v }) =>
 );
 
 export class Knife implements Picture {
-  readonly order: Int16Array;
-  readonly covers: Picture["covers"];
+  /** The handle lies on top of the tools, and hides the ends that turn inside it. */
+  readonly layers = layersBy((slot) => Number(KNIFE_CELLS[slot].tool < 0), [false, true]);
   private readonly cell: number;
   private readonly left: number;
   private readonly top: number;
@@ -165,14 +170,6 @@ export class Knife implements Picture {
     this.cell = cellFor(area, KNIFE.cols, KNIFE.rows);
     this.left = area.x + (area.w - KNIFE.cols * this.cell) / 2;
     this.top = area.y + (area.h - KNIFE.rows * this.cell) / 2 + RISE * this.cell;
-    const slots = Int16Array.from({ length: TILES }, (_, i) => i);
-    this.order = slots.sort(
-      (a, b) => Number(KNIFE_CELLS[a].tool < 0) - Number(KNIFE_CELLS[b].tool < 0),
-    );
-    const behind = KNIFE_CELLS.filter(({ tool }) => tool >= 0).length;
-    const { x, y, w, h, r } = this.handle;
-    const trace = (ctx: CanvasRenderingContext2D) => ctx.roundRect(x, y, w, h, r);
-    this.covers = [{ at: behind, until: 0.45, trace }];
   }
 
   prepare(m: Moment): void {
@@ -210,12 +207,5 @@ export class Knife implements Picture {
     out.size = this.cell * COVER;
     out.tone = tone;
     out.flip = 1;
-  }
-
-  /** The solid handle the tools fold into, with the radius of its ends. */
-  get handle(): Area & { r: number } {
-    const { cell, left, top } = this;
-    const h = HANDLE.rows * cell;
-    return { x: left, y: top, w: HANDLE.cols * cell, h, r: h / 2 };
   }
 }

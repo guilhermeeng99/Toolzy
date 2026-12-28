@@ -26,6 +26,8 @@ export const sceneEl = (id: SceneId) => find(`[data-scene="${id}"]`);
 const captionEl = (id: SceneId) => find(`[data-scene="${id}"] .caption`);
 export const sceneEls = () => [...document.querySelectorAll<HTMLElement>("[data-scene]")];
 export const sceneId = (el: HTMLElement) => el.dataset.scene as SceneId;
+/** Printing lays the page out for paper for a moment: nothing about the story may follow it there. */
+export const isPrinting = () => matchMedia("print").matches;
 const headerHeight = () => find(".site-header").offsetHeight;
 
 /** Where the end of the story sits, in px from the top, if it has scrolled above `line`. */

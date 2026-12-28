@@ -1,5 +1,6 @@
 /* The story. Three layouts, one markup (docs/specs/landing-page.md, rule 3):
-   no JavaScript = stacked text; .js = one still screen per scene; .motion = one pinned stage. */
+   no JavaScript = stacked text; .js = one still screen per scene; .motion = one pinned stage.
+   Everything that depends on JavaScript is for screens only, so paper gets the stacked text. */
 @layer components {
   #tiles {
     display: none;
@@ -7,9 +8,6 @@
   [data-scene] {
     position: relative;
     padding: calc(var(--header) + 40px) var(--gutter) 40px;
-  }
-  .js .still-knife {
-    display: none;
   }
   .still-knife {
     width: min(64vw, 380px);
@@ -30,6 +28,7 @@
     max-width: 29em;
     color: var(--color-slate-blue);
     font-size: clamp(1rem, 1.3vw, 1.25rem);
+    text-wrap: balance;
   }
   .caption .note {
     margin-top: 22px;
@@ -48,131 +47,46 @@
     margin-top: 30px;
   }
 
-  /* File names. Without JavaScript both versions are simply read one after the other. */
+  /* File names. Without JavaScript the old and the new one are simply read one after the other. */
   .name {
     margin-top: 16px;
-    font-size: clamp(0.8rem, 1.1vw, 1.05rem);
+    font-size: min(clamp(0.8rem, 1.1vw, 1.05rem), 5vw);
     font-weight: 600;
     white-space: nowrap;
   }
   .size {
-    margin-left: 0.9em;
+    margin-left: 0.6em;
     color: var(--color-slate-blue);
     font-weight: 500;
   }
 
+  /* Here the words are the picture, so they are large and their heading stays small. */
   #transcript {
     margin-top: 28px;
-    font-size: clamp(1.7rem, min(5vw, 9svh), 5.4rem);
+    font-size: clamp(min(2.1rem, 9vw), min(5.4vw, 9.6svh), 6rem);
     font-weight: 600;
     letter-spacing: -0.035em;
     line-height: 1.6;
+  }
+  [data-scene="text"] h2 {
+    font-size: clamp(1.4rem, min(2.3vw, 4.6svh), 2.6rem);
+    letter-spacing: -0.03em;
+  }
+  [data-scene="text"] h2 + p {
+    margin-top: 12px;
   }
   .word {
     display: inline-block;
     padding: 0 0.14em;
     line-height: 1.32;
   }
-
-  /* With JavaScript every scene is one screen with its drawing beside or behind the text. */
-  .js [data-scene] {
-    min-height: 100svh;
-    padding: calc(var(--header) + 3svh) var(--gutter) max(28px, 5svh);
-    display: flex;
-    flex-direction: column;
-  }
-  .js [data-scene] > canvas {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
-  /* Above the drawing, whatever their order. */
-  .js .caption,
-  .js #transcript,
-  .js .name {
-    position: relative;
-    z-index: 1;
-  }
-  .js
-    :is(
-      [data-scene="hero"],
-      [data-scene="media"],
-      [data-scene="text"],
-      [data-scene="private"],
-      [data-scene="download"]
-    ) {
-    justify-content: flex-end;
-  }
-  .js #transcript {
-    order: -1;
-    margin-block: auto;
-  }
-  .js .words {
-    display: block;
-    margin-inline: -0.14em;
-  }
-  .js .name {
-    position: absolute;
-    top: 0;
-    left: 0;
-    margin: 0;
-  }
-  .js .name--middle {
-    transform: translateX(-50%);
-  }
-  /* The old and the new version share one line; `--changed` rolls from one to the other. */
-  .js .swap {
-    display: inline-grid;
-    overflow: clip;
-  }
-  .js .swap > span {
-    grid-area: 1 / 1;
-    translate: 0 calc(var(--changed, 0) * -100%);
-  }
-  .js .swap > .becomes {
-    display: none;
-  }
-  .js .swap > span:last-child {
-    translate: 0 calc((1 - var(--changed, 0)) * 100%);
+  /* A contrast theme gives text a plain backing. All of the word gets it, so no tile peeks out. */
+  @media (forced-colors: active) {
+    .word {
+      background: Canvas;
+    }
   }
 
-  /* Short windows: the still scenes grow until there is room for their drawings. */
-  .js:not(.motion) [data-scene] {
-    min-height: max(100svh, 620px);
-  }
-
-  /* Side by side. Same query as SIDE_BY_SIDE in src/story/page.ts. */
-  @media (width >= 640px) and (min-aspect-ratio: 21 / 20) {
-    .js:not(.motion) [data-scene] {
-      min-height: max(100svh, 440px);
-    }
-    .js
-      :is(
-        [data-scene="hero"],
-        [data-scene="image"],
-        [data-scene="pdf"],
-        [data-scene="private"],
-        [data-scene="download"]
-      ) {
-      justify-content: safe center;
-    }
-    .js [data-scene="hero"] .caption {
-      width: calc(48vw - var(--gutter));
-    }
-    .js :is([data-scene="pdf"], [data-scene="private"]) .caption {
-      width: calc(44vw - var(--gutter));
-    }
-    .js :is([data-scene="image"], [data-scene="download"]) .caption {
-      width: calc(44vw - var(--gutter));
-      margin-left: auto;
-    }
-  }
-  @media (width >= 640px) and (height < 500px) {
-    .js h1 {
-      font-size: min(5.6vw, 11.5svh);
-    }
-  }
   @media (height < 500px) {
     .caption p {
       font-size: 0.95rem;
@@ -196,41 +110,175 @@
     }
   }
 
-  .motion #film {
-    height: calc((var(--film-end, 11.2) + 1) * 100svh);
+  /* With JavaScript every scene is one screen with its drawing beside or behind the text. */
+  @media screen {
+    .js .still-knife {
+      display: none;
+    }
+    .js [data-scene] {
+      min-height: 100svh;
+      padding: calc(var(--header) + 3svh) var(--gutter) max(28px, 5svh);
+      display: flex;
+      flex-direction: column;
+    }
+    .js [data-scene] > canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    /* Above the drawing, whatever their order. */
+    .js .caption,
+    .js #transcript,
+    .js .name {
+      position: relative;
+      z-index: 1;
+    }
+    .js
+      :is(
+        [data-scene="hero"],
+        [data-scene="media"],
+        [data-scene="text"],
+        [data-scene="private"],
+        [data-scene="download"]
+      ) {
+      justify-content: flex-end;
+    }
+    .js #transcript {
+      order: -1;
+      margin-block: auto;
+    }
+    .js .words {
+      display: block;
+      margin-inline: -0.14em;
+    }
+    .js .name {
+      position: absolute;
+      top: 0;
+      left: 0;
+      margin: 0;
+    }
+    .js .name--middle {
+      transform: translateX(-50%);
+    }
+    /* The drawing shows what became of a file. This says it to those who cannot see that. */
+    .js .becomes {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    /* Short windows and large text: the still scenes grow until there is room for their
+       drawings, above the text or below it. */
+    .js:not(.motion) [data-scene] {
+      --drawing: 270px;
+      min-height: max(100svh, 620px);
+      padding-top: calc(var(--header) + var(--drawing));
+    }
+    .js:not(.motion) :is([data-scene="image"], [data-scene="pdf"]) {
+      padding-top: calc(var(--header) + 3svh);
+      padding-bottom: calc(var(--drawing) + 60px);
+    }
+    .js:not(.motion) [data-scene="text"] {
+      padding-top: calc(var(--header) + 60px);
+    }
+
+    /* Side by side. Same query as SIDE_BY_SIDE in src/story/page.ts. */
+    @media (width >= 640px) and (min-aspect-ratio: 21 / 20) {
+      .js:not(.motion) [data-scene] {
+        --drawing: 200px;
+        min-height: max(100svh, 440px);
+      }
+      .js:not(.motion) [data-scene]:not([data-scene="media"], [data-scene="text"]) {
+        padding-block: calc(var(--header) + 3svh) max(28px, 5svh);
+      }
+      .js
+        :is(
+          [data-scene="hero"],
+          [data-scene="image"],
+          [data-scene="pdf"],
+          [data-scene="private"],
+          [data-scene="download"]
+        ) {
+        justify-content: safe center;
+      }
+      .js [data-scene="hero"] .caption {
+        width: calc(48vw - var(--gutter));
+      }
+      .js :is([data-scene="pdf"], [data-scene="private"]) .caption {
+        width: calc(44vw - var(--gutter));
+      }
+      .js :is([data-scene="image"], [data-scene="download"]) .caption {
+        width: calc(44vw - var(--gutter));
+        margin-left: auto;
+      }
+    }
+    @media (width >= 640px) and (height < 500px) {
+      .js h1 {
+        font-size: min(5.6vw, 11.5svh);
+      }
+    }
+
+    .motion #film {
+      height: calc((var(--film-end, 12.9) + 1) * 100svh);
+    }
+    .motion #stage {
+      position: sticky;
+      top: 0;
+      height: 100svh;
+      overflow: clip;
+    }
+    .motion #tiles {
+      display: block;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .motion [data-scene] {
+      position: absolute;
+      inset: 0;
+      min-height: 0;
+      pointer-events: none;
+    }
+    .motion .caption {
+      opacity: var(--shown, 0);
+      translate: 0 var(--shift, 0px);
+    }
+    .motion [data-scene="hero"] .caption {
+      opacity: var(--shown, 1);
+    }
+    .motion .is-shown .caption {
+      pointer-events: auto;
+    }
+    /* Until the story takes them over, these would sit on top of the hero. */
+    .motion #transcript:not(:has(.word)),
+    .motion .name:not([style]) {
+      visibility: hidden;
+    }
   }
-  .motion #stage {
-    position: sticky;
-    top: 0;
-    height: 100svh;
-    overflow: clip;
-  }
-  .motion #tiles {
-    display: block;
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
-  .motion [data-scene] {
-    position: absolute;
-    inset: 0;
-    min-height: 0;
-    pointer-events: none;
-  }
-  .motion .caption {
-    opacity: var(--shown, 0);
-    translate: 0 var(--shift, 0px);
-  }
-  .motion [data-scene="hero"] .caption {
-    opacity: var(--shown, 1);
-  }
-  .motion .is-shown .caption {
-    pointer-events: auto;
-  }
-  /* Until the story takes them over, these would sit on top of the hero. */
-  .motion #transcript:not(:has(.word)),
-  .motion .name:not([style]) {
-    visibility: hidden;
+
+  /* On paper: the plain page. The styles the story sets on each element have to go too. */
+  @media print {
+    [data-scene] {
+      padding: 0 0 28px;
+      break-inside: avoid;
+    }
+    [data-scene] > canvas {
+      display: none;
+    }
+    .still-knife {
+      width: 200px;
+      margin-bottom: 24px;
+    }
+    .name,
+    .words,
+    .word {
+      visibility: visible !important;
+      opacity: 1 !important;
+      translate: none !important;
+    }
   }
 }

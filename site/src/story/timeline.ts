@@ -2,7 +2,7 @@
 // screens, which is why scrolling back plays the whole page in reverse for free.
 
 /** Scroll length of the film, in screens. The stage unpins after it. */
-export const FILM_END = 11.2;
+export const FILM_END = 12.9;
 
 export const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -30,12 +30,12 @@ interface Scene {
 
 export const SCENES: Record<SceneId, Scene> = {
   hero: { window: [-2, -1, 0.1, 0.32], rest: 0 },
-  image: { window: [1, 1.22, 2.25, 2.45], rest: 2.1 },
-  pdf: { window: [3, 3.22, 5.05, 5.25], rest: 4.95 },
-  media: { window: [5.95, 6.15, 7.2, 7.4], rest: 6.66 },
-  text: { window: [7.7, 7.92, 8.7, 8.86], rest: 8.65 },
-  private: { window: [9.3, 9.5, 9.9, 10.08], rest: 9.8 },
-  download: { window: [10.7, 10.92, 98, 99], rest: FILM_END },
+  image: { window: [1.1, 1.32, 2.4, 2.6], rest: 2.2 },
+  pdf: { window: [3.22, 3.44, 5.42, 5.62], rest: 5.3 },
+  media: { window: [6.4, 6.6, 7.8, 8], rest: 7.3 },
+  text: { window: [8.3, 8.52, 9.4, 9.56], rest: 9.3 },
+  private: { window: [10.1, 10.3, 11.6, 11.78], rest: 11.15 },
+  download: { window: [12.45, 12.67, 98, 99], rest: FILM_END },
 };
 
 /** Opacity of a scene's caption at `s`. */
@@ -52,26 +52,27 @@ export const PICTURES = [
   "strip",
   "bars",
   "words",
-  "folder",
+  "computer",
   "pocketed",
 ] as const;
 
 /** When the tiles leave each picture and when the last one has reached the next. */
 const MOVES: readonly (readonly [number, number])[] = [
   [0.06, 1.3],
-  [2.3, 3.35],
-  [5.1, 6.2],
-  [6.25, 7.1],
-  [7.25, 8.4],
-  [8.75, 9.6],
-  [9.9, 10.85],
+  [2.45, 3.5],
+  [5.5, 6.7],
+  [6.92, 7.72],
+  [7.85, 9],
+  [9.45, 10.35],
+  [11.65, 12.6],
 ];
+/** A moment as a share of the move from picture `p` to the next one. */
+const during = (p: number, s: number) => (s - MOVES[p][0]) / (MOVES[p][1] - MOVES[p][0]);
 
 export function poseAt(s: number): number {
   for (let i = 0; i < MOVES.length; i++) {
-    const [from, to] = MOVES[i];
-    if (s <= from) return i;
-    if (s < to) return i + (s - from) / (to - from);
+    if (s <= MOVES[i][0]) return i;
+    if (s < MOVES[i][1]) return i + during(i, s);
   }
   return MOVES.length;
 }
@@ -79,19 +80,31 @@ export function poseAt(s: number): number {
 /** The knife's tools swing back as they let go of their tiles, 0 to 1. */
 export const swungAt = (s: number) => clamp01((s - 0.02) / 0.95);
 /** The photo turning into a smaller one, 0 to 1. */
-export const resizedAt = (s: number) => clamp01((s - 1.5) / 0.5);
+export const resizedAt = (s: number) => clamp01((s - 1.5) / 0.45);
 /** The pages: laid out, put on one pile, squeezed, locked. Each 0 to 1. */
-export const dealtAt = (s: number) => clamp01((s - 2.3) / 1.05);
-export const mergedAt = (s: number) => clamp01((s - 3.5) / 0.45);
-export const squeezedAt = (s: number) => ramp(s, 4.05, 4.35);
-export const lockedAt = (s: number) => clamp01((s - 4.4) / 0.5);
-/** How much of the film strip has been pulled out of the pages, 0 to 1. */
-export const pulledAt = (s: number) => ramp(s, 5.12, 6.16);
+export const dealtAt = (s: number) => clamp01((s - 2.45) / 1.05);
+export const mergedAt = (s: number) => clamp01((s - 3.9) / 0.45);
+export const squeezedAt = (s: number) => ramp(s, 4.45, 4.75);
+export const lockedAt = (s: number) => clamp01((s - 4.8) / 0.45);
+/** The pile on its way to where the film will be, 0 to 1. */
+export const liftedAt = (s: number) => ramp(s, 5.5, LIFTED);
+const LIFTED = 5.78;
+const PULL = { from: 5.86, to: 6.68 };
+/** How much of the film has been pulled out of the pile, 0 to 1: quick at first, then slower. */
+export const pulledAt = (s: number) =>
+  1 - (1 - clamp01((s - PULL.from) / (PULL.to - PULL.from))) ** 2;
+/** When that much of it is out, as a share of the move from the pages to the film. */
+export const whenPulled = (pulled: number) =>
+  during(2, lerp(PULL.from, PULL.to, 1 - Math.sqrt(1 - clamp01(pulled))));
+/** When the pile is where it should be, as a share of that same move. */
+export const WHEN_LIFTED = during(2, LIFTED);
 /** How much of the video has become sound, 0 to 1 from left to right. */
-export const soundAt = (s: number) => clamp01((s - 6.35) / 0.68);
+export const soundAt = (s: number) => clamp01((s - 7.02) / 0.64);
 /** How much of the speech has been written down, 0 to 1. */
-export const writtenAt = (s: number) => (s - 7.6) / 0.8;
-/** How much of it has been carried off again. */
-export const filedAt = (s: number) => (s - 8.74) / 0.51;
+export const writtenAt = (s: number) => (s - 8.25) / 0.8;
+/** How much of it is gone again: a little ahead of its tiles, so none flies over a word. */
+export const filedAt = (s: number) => (s - 9.43) / 0.36;
+/** The new file dropping into the folder, 0 to 1. */
+export const droppedAt = (s: number) => clamp01((s - 10.38) / 0.32);
 /** The tools clicking back into place beside the download button, 0 to 1. */
-export const setAt = (s: number) => clamp01((s - 10.6) / 0.55);
+export const setAt = (s: number) => clamp01((s - 12.32) / 0.55);

@@ -40,24 +40,25 @@ export interface Moment {
   pointer: { x: number; y: number; energy: number };
 }
 
+/** Tiles that lie on the same level of a picture, from back to front. */
+export interface Layer {
+  slots: Int16Array;
+  /**
+   * Each of its tiles has a paper back while it is in place, so nothing behind shows through the
+   * gaps. A tile takes its back along when it leaves, so a layer opens up piece by piece.
+   */
+  solid: boolean;
+}
+
 /** A picture made of all the tiles, one per numbered slot. */
 export interface Picture {
   /** Works out what moves inside the picture at this moment, before any tile asks. */
   prepare(m: Moment): void;
   place(slot: number, out: Tile): void;
-  /** Draws the corners of the size this picture used to have, `shown` (0..1) of the way in. */
+  /** Draws the outline of the size this picture used to have, `shown` (0..1) of the way in. */
   mark?(ctx: CanvasRenderingContext2D, shown: number): void;
-  /** Slots from back to front, when tiles overlap. */
-  readonly order?: Int16Array;
-  /** Where in `order` something solid sits, so tiles behind never show through the gaps. */
-  readonly covers?: readonly Cover[];
-}
-
-export interface Cover {
-  at: number;
-  /** How far into the next move it stays: until its own tiles start to leave. */
-  until: number;
-  trace(ctx: CanvasRenderingContext2D): void;
+  /** From back to front. */
+  readonly layers: readonly Layer[];
 }
 
 export interface Area {
@@ -82,26 +83,42 @@ export function withSpares<T>(cells: readonly T[]): T[] {
   if (cells.length === 0 || cells.length > TILES) {
     throw new Error(`A picture needs 1 to ${TILES} tiles, not ${cells.length}`);
   }
-  return Array.from({ length: TILES }, (_, i) =>
+  return range(TILES).map((i) =>
     i < cells.length ? cells[i] : cells[Math.floor((i * 7919) % cells.length)],
   );
 }
 
-/** Adds the four corners of a rectangle to the path, like the crop marks on a print. */
-export function traceCorners(
+export const clamp = (x: number, low: number, high: number) => Math.max(low, Math.min(high, x));
+
+export const range = (length: number) => Array.from({ length }, (_, i) => i);
+
+/** Splits the slots of a picture into levels: `levelOf` gives 0 for the ones at the back. */
+export function layersBy(levelOf: (slot: number) => number, solid: readonly boolean[]): Layer[] {
+  return solid.map((isSolid, level) => ({
+    slots: Int16Array.from(range(TILES).filter((slot) => levelOf(slot) === level)),
+    solid: isSolid,
+  }));
+}
+
+/** For pictures in which no tile lies on another. */
+export const FLAT = layersBy(() => 0, [false]);
+
+/** Adds a rectangle to the path that draws itself from its four corners, `drawn` 0..1. */
+export function traceOutline(
   ctx: CanvasRenderingContext2D,
   { x, y, w, h }: Area,
-  arm: number,
+  drawn: number,
 ): void {
+  const [across, down] = [(w / 2) * drawn, (h / 2) * drawn];
   for (const [cx, cy, sx, sy] of [
     [x, y, 1, 1],
     [x + w, y, -1, 1],
     [x + w, y + h, -1, -1],
     [x, y + h, 1, -1],
   ]) {
-    ctx.moveTo(cx + arm * sx, cy);
+    ctx.moveTo(cx + across * sx, cy);
     ctx.lineTo(cx, cy);
-    ctx.lineTo(cx, cy + arm * sy);
+    ctx.lineTo(cx, cy + down * sy);
   }
 }
 

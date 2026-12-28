@@ -1,3 +1,5 @@
+// Four pages that are dealt out, put on one pile, squeezed smaller and locked.
+
 import {
   type Area,
   BLUE,
@@ -6,21 +8,32 @@ import {
   DEEP,
   HAZE,
   INK,
+  type Layer,
   type Moment,
   PAPER,
   type Picture,
   SKY,
   TILES,
   type Tile,
+  layersBy,
+  range,
   smooth,
-  traceCorners,
+  traceOutline,
 } from "../tiles.ts";
-// Four pages that are dealt out, put on one pile, squeezed smaller and locked.
-import { clamp01, dealtAt, lerp, lockedAt, mergedAt, ramp, snap, squeezedAt } from "../timeline.ts";
+import {
+  clamp01,
+  dealtAt,
+  lerp,
+  liftedAt,
+  lockedAt,
+  mergedAt,
+  ramp,
+  snap,
+  squeezedAt,
+} from "../timeline.ts";
 
 export const PAGE = { cols: 15, rows: 20, count: 4 };
 const PER_PAGE = PAGE.cols * PAGE.rows;
-const range = (length: number) => Array.from({ length }, (_, i) => i);
 const GAP = 3;
 const SQUEEZE = 0.66;
 
@@ -81,8 +94,6 @@ const lockCells = LOCK.flatMap((row, r) =>
   ),
 );
 const BACK = PAGE.count - 1;
-/** Each page hides what is behind it until its own tiles are pulled out: the front one last. */
-const UNTIL = [0.6, 0.38, 0.18];
 /** The lock is made of tiles of the last page that the pile hides... */
 const HIDDEN = range(TILES).filter((slot) => {
   const { page, c, r } = PAGE_CELLS[slot];
@@ -97,15 +108,23 @@ lockCells.forEach((_, part) => {
 });
 const BARE = { left: 2, right: 12, top: 3, bottom: 16 };
 
-export const isLock = (slot: number) => partOf[slot] >= 0;
+/** The front page and the lock on it: the tiles that leave the pile last. */
+export const FRONT_TILES = PER_PAGE + lockCells.length;
+export const isFront = (slot: number) => PAGE_CELLS[slot].page === 0 || partOf[slot] >= 0;
+/** The column of the front page a tile of it is on. */
+export const frontCol = (slot: number) => lockCells[partOf[slot]]?.c ?? PAGE_CELLS[slot].c;
+export const frontRow = (slot: number) => lockCells[partOf[slot]]?.r ?? PAGE_CELLS[slot].r;
 
-/** Slots from the back page to the front one, with the lock behind them or on top. */
-const orderWith = (lock: number) => {
-  const depth = (slot: number) => (partOf[slot] >= 0 ? lock : PAGE_CELLS[slot].page);
-  return Int16Array.from(range(TILES)).sort((a, b) => depth(b) - depth(a) || a - b);
-};
-const UNLOCKED = orderWith(BACK);
-const LOCKED = orderWith(-1);
+/** The pages, each one solid, from the back one to the front one. */
+const UNLOCKED: readonly Layer[] = layersBy(
+  (slot) => BACK - PAGE_CELLS[slot].page,
+  [true, true, true, true],
+);
+/** The same with the lock on top, on the grid of the page under it. */
+const LOCKED: readonly Layer[] = layersBy(
+  (slot) => (partOf[slot] >= 0 ? PAGE.count : BACK - PAGE_CELLS[slot].page),
+  [true, true, true, true, false],
+);
 
 interface Frame {
   x: number;
@@ -122,7 +141,6 @@ function dealtCell(area: Area, cols: number): number {
 }
 
 export class Pages implements Picture {
-  private readonly backs: Record<"locked" | "unlocked", NonNullable<Picture["covers"]>>;
   /** Middle of each page when dealt, and of the pile. */
   readonly dealt: { x: number; y: number }[];
   readonly pile: { x: number; y: number };
@@ -140,42 +158,50 @@ export class Pages implements Picture {
   private locked = 0;
   private piled = 0;
   private squeezed = 0;
+  private lifted = 0;
+  /** Where the pile goes to have the film pulled out of it: as tall as the film, in its middle. */
+  private lead = { y: 0, cell: 1 };
 
-  constructor(area: Area, from: { x: number; y: number }) {
+  /** `above` is the height the pile's first name needs over it, `from` where the pages start. */
+  constructor(area: Area, above: number, from: { x: number; y: number }) {
     // Two by two, or all in one row when that makes them larger.
     const cols = dealtCell(area, 4) > dealtCell(area, 2) ? 4 : 2;
     const rows = PAGE.count / cols;
     this.cell = dealtCell(area, cols);
-    this.pile = { x: area.x + area.w / 2, y: area.y + area.h / 2 };
-    this.pileCell = Math.max(0.5, Math.min(area.w / 19, area.h / 23, this.cell * 1.6));
+    const middle = area.y + area.h / 2;
+    this.pile = { x: area.x + area.w / 2, y: middle + above / 2 };
+    this.pileCell = Math.max(
+      0.5,
+      Math.min(area.w / 19, (area.h - above) / (PAGE.rows + BACK), this.cell * 1.6),
+    );
     const [w, h] = [(PAGE.cols + BACK) * this.pileCell, (PAGE.rows + BACK) * this.pileCell];
     this.outline = { x: this.pile.x - w / 2, y: this.pile.y - h / 2, w, h };
     this.start = from;
     this.dealt = Array.from({ length: PAGE.count }, (_, page) => ({
       x: this.pile.x + ((page % cols) - (cols - 1) / 2) * (PAGE.cols + GAP) * this.cell,
-      y: this.pile.y + (Math.floor(page / cols) - (rows - 1) / 2) * (PAGE.rows + GAP) * this.cell,
+      y: middle + (Math.floor(page / cols) - (rows - 1) / 2) * (PAGE.rows + GAP) * this.cell,
     }));
-    const backs = (moved: number) =>
-      [2, 1, 0].map((page) => ({
-        at: (BACK - page) * PER_PAGE - moved,
-        until: UNTIL[page],
-        trace: (ctx: CanvasRenderingContext2D) => this.tracePage(ctx, page),
-      }));
-    this.backs = { locked: backs(lockCells.length), unlocked: backs(0) };
   }
 
-  get order(): Int16Array {
+  /** Tells the pile how tall the film is and where it goes, so the film can hide behind it. */
+  leadTo(film: { middle: number; height: number }): void {
+    this.lead = { y: film.middle, cell: film.height / PAGE.rows };
+  }
+
+  get layers(): readonly Layer[] {
     return this.locked > 0 ? LOCKED : UNLOCKED;
   }
 
-  get covers(): Picture["covers"] {
-    return this.locked > 0 ? this.backs.locked : this.backs.unlocked;
+  /** Lower edge of the pile once it is squeezed. */
+  get squeezedBottom(): number {
+    return this.pile.y + (this.outline.h / 2) * SQUEEZE;
   }
 
   prepare(m: Moment): void {
     this.locked = lockedAt(m.s);
     this.piled = mergedAt(m.s);
     this.squeezed = squeezedAt(m.s);
+    this.lifted = liftedAt(m.s);
     for (let page = 0; page < PAGE.count; page++) {
       const frame = this.frames[page];
       const deal = ramp(dealtAt(m.s), page * 0.17, page * 0.17 + 0.42);
@@ -194,12 +220,20 @@ export class Pages implements Picture {
       frame.angle =
         (1 - deal) * (page % 2 === 0 ? -0.5 : 0.4) +
         Math.sin(Math.PI * clamp01(pile)) * 0.08 * (page - 1.5);
+      this.lift(frame);
     }
   }
 
+  /** The pile becomes one sheet and moves to where the film will be. */
+  private lift(frame: Frame): void {
+    frame.x = lerp(frame.x, this.pile.x, this.lifted);
+    frame.y = lerp(frame.y, this.lead.y, this.lifted);
+    frame.cell = lerp(frame.cell, this.lead.cell, this.lifted);
+  }
+
   mark(ctx: CanvasRenderingContext2D, shown: number): void {
-    const arm = this.pileCell * 1.6 * ramp(this.squeezed, 0, 0.5) * shown;
-    if (arm > 0) traceCorners(ctx, this.outline, arm);
+    const drawn = ramp(this.squeezed, 0, 0.7) * shown;
+    if (drawn > 0) traceOutline(ctx, this.outline, drawn);
   }
 
   place(slot: number, out: Tile): void {
@@ -243,17 +277,6 @@ export class Pages implements Picture {
     out.x = lerp(x, out.x, k) + Math.sin(Math.PI * k) * PAGE.cols * out.size * 0.8;
     out.y = lerp(y, out.y, k);
     out.tone = BLUE;
-  }
-
-  private tracePage(ctx: CanvasRenderingContext2D, page: number): void {
-    if (this.piled === 0) return;
-    const { x, y, cell } = this.frames[page];
-    ctx.rect(
-      x - (PAGE.cols / 2) * cell,
-      y - (PAGE.rows / 2) * cell,
-      PAGE.cols * cell,
-      PAGE.rows * cell,
-    );
   }
 }
 

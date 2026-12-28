@@ -1,5 +1,5 @@
 // The transcript: under every word of the real sentence lies a small block of tiles.
-import { COVER, type Moment, PAPER, type Picture, TILES, type Tile } from "../tiles.ts";
+import { COVER, FLAT, type Moment, PAPER, type Picture, TILES, type Tile } from "../tiles.ts";
 
 /** Where a word of the sentence landed on the page, in px. */
 export interface WordBox {
@@ -33,6 +33,7 @@ export function blocksFor(
 }
 
 export class Words implements Picture {
+  readonly layers = FLAT;
   /** Per slot: its word, and where it sits in the block. */
   readonly word = new Int16Array(TILES);
   readonly col = new Int16Array(TILES);

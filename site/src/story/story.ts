@@ -2,7 +2,7 @@
 // suiting it: the pinned film, or one still screen per scene. See docs/specs/landing-page.md.
 import { Film } from "./film.ts";
 import { Names } from "./names.ts";
-import { captionsFit, find, restoreEnd } from "./page.ts";
+import { captionsFit, find, isPrinting, restoreEnd } from "./page.ts";
 import { Stills } from "./stills.ts";
 import { Transcript } from "./transcript.ts";
 
@@ -33,7 +33,7 @@ export function startStory(): void {
     if (!same) {
       running?.stop();
       root.classList.toggle("motion", pinned);
-      running = pinned ? new Film(transcript, names) : new Stills(transcript, names);
+      running = pinned ? new Film(transcript, names, !place) : new Stills(transcript, names);
     }
     if (!running || !place) return;
     if (place.end !== undefined) restoreEnd(place.end);
@@ -41,6 +41,7 @@ export function startStory(): void {
   };
 
   const onResize = () => {
+    if (isPrinting()) return;
     // Phones also report a resize each time the address bar hides. Nothing moves then.
     const now = `${root.clientWidth}x${screenHeight()}`;
     if (now === size) return;

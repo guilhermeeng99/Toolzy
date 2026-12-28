@@ -1,9 +1,12 @@
+// The photo: a landscape of 40 by 30 tiles, then the same photo again, smaller.
+
 import {
   type Area,
   BLUE,
   COVER,
   type Cell,
   DEEP,
+  FLAT,
   HAZE,
   INK,
   type Moment,
@@ -12,15 +15,14 @@ import {
   SKY,
   type Tile,
   cellFor,
-  traceCorners,
+  traceOutline,
   turn,
 } from "../tiles.ts";
-// The photo: a landscape of 40 by 30 tiles, then the same photo again, smaller.
 import { lerp, ramp, resizedAt } from "../timeline.ts";
 
 export const PHOTO = { cols: 40, rows: 30 };
-/** Size of the smaller copy, as a share of the first one. */
-const SMALLER = 0.62;
+/** Size of the smaller copy, as a share of the first one: 4032 pixels across become 3000. */
+const SMALLER = 3000 / 4032;
 const SHORE = 22;
 const SUN = { c: 28.5, r: 7.5, radius: 4.1 };
 
@@ -86,7 +88,8 @@ export const PHOTO_CELLS: readonly Cell[] = Array.from(
 );
 
 export class Photo implements Picture {
-  /** The photo before and after, so the page can put its name and its old outline in place. */
+  readonly layers = FLAT;
+  /** The photo before and after, so the page can put a name on each and outline the old one. */
   readonly before: Area;
   readonly after: Area;
   private resized = 0;
@@ -94,10 +97,12 @@ export class Photo implements Picture {
   private left = 0;
   private top = 0;
 
-  constructor(area: Area) {
-    const cell = cellFor(area, PHOTO.cols, PHOTO.rows);
+  /** `above` is the height its first name needs over it. */
+  constructor(area: Area, above: number) {
+    const room = { ...area, h: area.h - above };
+    const cell = cellFor(room, PHOTO.cols, PHOTO.rows);
     const [w, h] = [PHOTO.cols * cell, PHOTO.rows * cell];
-    this.before = { x: area.x + (area.w - w) / 2, y: area.y + (area.h - h) / 2, w, h };
+    this.before = { x: area.x + (area.w - w) / 2, y: area.y + above + (room.h - h) / 2, w, h };
     const [x, y] = [this.before.x, this.before.y + h * (1 - SMALLER)];
     this.after = { x, y, w: w * SMALLER, h: h * SMALLER };
   }
@@ -112,8 +117,8 @@ export class Photo implements Picture {
   }
 
   mark(ctx: CanvasRenderingContext2D, shown: number): void {
-    const arm = (this.before.w / PHOTO.cols) * 2 * ramp(this.resized, 0, 0.5) * shown;
-    if (arm > 0) traceCorners(ctx, this.before, arm);
+    const drawn = ramp(this.resized, 0.05, 0.6) * shown;
+    if (drawn > 0) traceOutline(ctx, this.before, drawn);
   }
 
   place(slot: number, out: Tile): void {

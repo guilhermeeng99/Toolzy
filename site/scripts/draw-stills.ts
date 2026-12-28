@@ -28,18 +28,23 @@ function drawKnife(): string {
   const knife = new Knife({ x: 0, y: 0, w, h }, "returns");
   knife.prepare({ s: 99, time: 0, life: 0, intro: 1, pointer: { x: 0, y: 0, energy: 0 } });
   const tile = newTile();
-  const square = (slot: number) => {
+  const square = (slot: number, grown = 1) => {
     knife.place(slot, tile);
-    const { x, y, size, angle, tone } = tile;
+    const { x, y, angle, tone } = tile;
+    const size = tile.size * grown;
     const [a, b] = [(Math.cos(angle) * size) / 2, (Math.sin(angle) * size) / 2];
     const sides = [2 * a, 2 * b, -2 * b, 2 * a, -2 * a, -2 * b].map(px).join(" ");
     return { tone, d: `M${px(x - a + b)} ${px(y - b - a)}l${sides}z` };
   };
-  /** One tool, or the handle for -1. */
-  const part = (tool: number) =>
-    paint(KNIFE_CELLS.flatMap((cell, slot) => (cell.tool === tool ? [square(slot)] : [])));
-  const { x, y, w: width, h: height, r } = knife.handle;
-  const cover = `<rect x="${px(x)}" y="${px(y)}" width="${px(width)}" height="${px(height)}" rx="${px(r)}" fill="#fff"/>`;
+  /** The slots of one tool, or of the handle for -1, without the spare tiles under others. */
+  const slotsOf = (tool: number) =>
+    KNIFE_CELLS.flatMap((cell, slot) =>
+      cell.tool === tool && KNIFE_CELLS.indexOf(cell) === slot ? [slot] : [],
+    );
+  const part = (tool: number) => paint(slotsOf(tool).map((slot) => square(slot)));
+  // The handle's paper back hides the ends of the tools, as it does in the story.
+  const back = slotsOf(-1).map((slot) => square(slot, 1.03 / COVER).d);
+  const cover = `<path fill="#fff" d="${back.join("")}"/>`;
   return svg(w, h, part(0) + part(1) + part(2) + cover + part(-1));
 }
 
@@ -58,16 +63,16 @@ const MOSAICS = {
     BBBBIIIIII
     BBBIIIIIII`,
   pdfs: `
-    .PPPPPPH..
-    .PPPPPPHH.
-    .PPPPPPPP.
-    .PPBBBBPP.
-    .PPBPPBPP.
-    .PBBBBBBP.
-    .PBBBBBBP.
-    .PBBBBBBP.
-    .PPPPPPPP.
-    .PPPPPPPP.`,
+    ...HHHHHHH
+    ...HIIIIHH
+    PPPPPPPHHH
+    PBBBPPPHHH
+    PPPPPPPIHH
+    PIIIIIPHHH
+    PPPPPPPIHH
+    PIIIIPPHHH
+    PPPPPPP...
+    PPPPPPP...`,
   audio: `
     ....B.....
     ....B.....

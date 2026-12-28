@@ -6,6 +6,7 @@ import {
   type Place,
   find,
   fitCanvas,
+  isPrinting,
   penFor,
   readBox,
   readEnd,
@@ -55,9 +56,11 @@ export class Film {
   private readonly off = new AbortController();
   private readonly observers: { disconnect(): void }[] = [];
 
+  /** `fresh` is false when the film takes over from the stills: then the reader has a place already. */
   constructor(
     private readonly transcript: Transcript,
     private readonly names: Names,
+    fresh: boolean,
   ) {
     this.track.style.setProperty("--film-end", String(FILM_END));
     this.scenery = this.measure();
@@ -65,7 +68,7 @@ export class Film {
     this.moment.s = this.kept.s;
     if (this.moment.s > 0) this.moment.intro = 1;
     this.listen();
-    this.followHash();
+    this.followHash(fresh);
     // Now, not on the first frame: a tab opened in the background gets no frames at all.
     this.render();
     this.wake();
@@ -73,6 +76,7 @@ export class Film {
 
   private measure(): Scenery {
     fitCanvas(this.canvas, this.pen.ctx, this.stage);
+    this.names.measure();
     return buildScenery(readBox(this.stage, this.transcript, this.stage));
   }
 
@@ -83,12 +87,13 @@ export class Film {
 
   /** Notes where the reader is, unless the window has just changed and nothing is measured yet. */
   private remember(): void {
-    if (this.stage.clientHeight !== this.scenery.height) return;
+    if (isPrinting() || this.stage.clientHeight !== this.scenery.height) return;
     this.kept = { s: this.goal(), end: readEnd(this.stage.clientHeight) };
   }
 
   /** Measures again and keeps the reader where they were: a screen of scroll has a new length. */
   refresh(): void {
+    if (isPrinting()) return;
     const { s, end } = this.kept;
     const moved = this.stage.clientHeight !== this.scenery.height;
     this.ratio = window.devicePixelRatio;
@@ -104,6 +109,12 @@ export class Film {
     this.wake();
   }
 
+  /** While the stage is away nothing is drawn, so it comes back as it should be, not as it was. */
+  private catchUp(): void {
+    this.moment.s = this.goal();
+    this.render();
+  }
+
   private listen(): void {
     const { signal } = this.off;
     const passive = { passive: true, signal };
@@ -111,6 +122,7 @@ export class Film {
     onResize.observe(this.stage);
     const onView = new IntersectionObserver(([entry]) => {
       this.visible = entry?.isIntersecting ?? true;
+      this.catchUp();
       this.wake();
     });
     onView.observe(this.stage);
@@ -176,7 +188,7 @@ export class Film {
     find(`[data-scene="${id}"] :is(h1, h2)`).focus({ preventScroll: true });
   }
 
-  private followHash(): void {
+  private followHash(fresh: boolean): void {
     const jump = () => {
       const id = this.sceneFor(location.hash);
       if (id) this.goTo(id, "instant");
@@ -184,7 +196,7 @@ export class Film {
     window.addEventListener("hashchange", jump, { signal: this.off.signal });
     const [entry] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
     // On a reload or a step back the browser already restores the reader's own position.
-    if (entry?.type === "navigate" && location.hash) requestAnimationFrame(jump);
+    if (fresh && entry?.type === "navigate" && location.hash) requestAnimationFrame(jump);
   }
 
   private showFocused(e: FocusEvent): void {

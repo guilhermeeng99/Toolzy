@@ -1,6 +1,15 @@
 // The sound of the video: bars that are as tall as the sound is loud, and always use every tile.
-import { chance } from "../tiles.ts";
-import { type Area, BLUE, COVER, type Moment, type Picture, TILES, type Tile } from "../tiles.ts";
+import {
+  type Area,
+  BLUE,
+  COVER,
+  FLAT,
+  type Moment,
+  type Picture,
+  TILES,
+  type Tile,
+  chance,
+} from "../tiles.ts";
 
 /** Loudness (0..1) at `x` (0..1): bursts of speech with pauses, the same for the same input. */
 export function loudness(x: number): number {
@@ -26,6 +35,7 @@ export function barHeights(count: number, total: number): number[] {
 }
 
 export class Bars implements Picture {
+  readonly layers = FLAT;
   readonly middle: number;
   /** Per slot: its bar, and its place in it from bottom to top. */
   readonly bar = new Int16Array(TILES);

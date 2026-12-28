@@ -6,14 +6,14 @@
     <title>Toolzy: a pocket knife for your files, on your own PC</title>
     <meta
       name="description"
-      content="Toolzy is a free, open-source Windows app that converts photos, PDFs, video and audio, and turns speech into text. Your files never leave your PC. No upload, no account."
+      content="Toolzy is a free, open-source Windows app that converts photos, joins PDFs, trims videos, pulls out their sound and turns speech into text. Your files never leave your PC."
     />
     <link rel="canonical" href="https://guilhermeeng99.github.io/Toolzy/" />
     <link rel="icon" type="image/png" href="/toolzy-128.png" />
     <meta property="og:title" content="Toolzy: a pocket knife for your files" />
     <meta
       property="og:description"
-      content="Convert photos, PDFs, video and audio, and turn speech into text, all on your own Windows PC. Free and open source."
+      content="Convert photos, join PDFs, trim videos, keep just the sound and turn speech into text, all on your own Windows PC. Free and open source."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://guilhermeeng99.github.io/Toolzy/" />
@@ -62,8 +62,8 @@
             <div class="caption">
               <h1 tabindex="-1">A pocket knife for your files.</h1>
               <p>
-                Toolzy is a free Windows app that converts photos, PDFs, video and sound. It all
-                happens on your own PC.
+                Toolzy is a free Windows app that converts photos, joins PDFs, trims videos and
+                pulls out their sound, all on your own PC.
               </p>
               <div class="actions">
                 <a href="#download" class="button">Download for Windows</a>
@@ -72,7 +72,7 @@
             </div>
           </section>
 
-          <section data-scene="image" data-rest="2.1">
+          <section data-scene="image" data-rest="2.2">
             <div class="caption">
               <h2>Photos that open anywhere.</h2>
               <p>
@@ -80,13 +80,11 @@
                 whole batch at once.
               </p>
             </div>
-            <p class="name" data-name="photo">
-              IMG_2041<span class="swap"><span>.heic</span><span class="becomes"> becomes </span><span>.jpg</span></span>
-              <span class="swap size"><span>4032 × 3024</span><span class="becomes"> becomes </span><span>2500 × 1875</span></span>
-            </p>
+            <p class="name" data-name="photo-before">IMG_2041.heic <span class="size">4032 × 3024</span></p>
+            <p class="name" data-name="photo-after"><span class="becomes">becomes </span>IMG_2041.jpg <span class="size">3000 × 2250</span></p>
           </section>
 
-          <section data-scene="pdf" data-rest="4.95">
+          <section data-scene="pdf" data-rest="5.3">
             <div class="caption">
               <h2>Loose pages, one PDF.</h2>
               <p>Join PDFs or photos into one file, make it smaller, and lock it with a password.</p>
@@ -95,13 +93,11 @@
             <p class="name name--middle" data-name="page-2">hotel.pdf</p>
             <p class="name name--middle" data-name="page-3">budget.pdf</p>
             <p class="name name--middle" data-name="page-4">tickets.pdf</p>
-            <p class="name name--middle" data-name="pile">
-              trip.pdf
-              <span class="swap size"><span>8.4 MB</span><span class="becomes"> becomes </span><span>2.1 MB</span></span>
-            </p>
+            <p class="name" data-name="pile-before">trip.pdf <span class="size">8.4 MB</span></p>
+            <p class="name name--middle" data-name="pile-after"><span class="becomes">becomes </span>2.1 MB</p>
           </section>
 
-          <section data-scene="media" data-rest="6.66">
+          <section data-scene="media" data-rest="7.3">
             <div class="caption">
               <h2>Keep just the sound.</h2>
               <p>Pull an MP3 out of a video. Or cut, rotate and shrink the video itself.</p>
@@ -110,7 +106,7 @@
             <p class="name" data-name="audio">birthday.mp3</p>
           </section>
 
-          <section data-scene="text" data-rest="8.65">
+          <section data-scene="text" data-rest="9.3">
             <div class="caption">
               <h2>Speech, written down.</h2>
               <p>Toolzy listens on your PC and saves what was said, as plain text or as subtitles.</p>
@@ -119,16 +115,16 @@
             <p id="transcript">Happy birthday, Grandma! Everyone made it this year, even the dog.</p>
           </section>
 
-          <section data-scene="private" data-rest="9.8">
+          <section data-scene="private" data-rest="11.15">
             <div class="caption">
               <h2>Nothing leaves your PC.</h2>
-              <p>The new file lands beside the old one, in the same folder. No upload, no account.</p>
+              <p>Toolzy works in your own folders, on your own computer. No upload, no account.</p>
             </div>
             <p class="name name--middle" data-name="file-1">birthday.mp3</p>
             <p class="name name--middle" data-name="file-2">birthday.txt</p>
           </section>
 
-          <section data-scene="download" data-rest="11.2" id="download">
+          <section data-scene="download" data-rest="12.9" id="download">
             <div class="caption">
               <h2 tabindex="-1">Download Toolzy.</h2>
               <p>Free and open source, for <span class="whole">64-bit</span> Windows.</p>
@@ -185,7 +181,7 @@
             <h3>Speech to text</h3>
             <p>
               Writes down what is said in a recording, a video or a web link. It needs a speech
-              model first, a single download of 466 MB to 3.1 GB.
+              model first, a single download of 466&nbsp;MB to 3&nbsp;GB.
             </p>
           </li>
           <li>
@@ -216,8 +212,15 @@
             <div>
               <dt>Where files go</dt>
               <dd>
-                Beside the original. Only a new PDF or a joined video asks you where to save it, and
-                downloads go to your Downloads folder.
+                Beside the original, in the same folder. A new PDF or a joined video asks you where
+                to save it, and downloads go to your Downloads folder.
+              </dd>
+            </div>
+            <div>
+              <dt>When a photo is replaced</dt>
+              <dd>
+                If you save a photo in the format it already has, such as a JPG made into a smaller
+                JPG, the new one takes the place of the original. Keep a copy if you want both.
               </dd>
             </div>
             <div>

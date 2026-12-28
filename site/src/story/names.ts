@@ -1,92 +1,118 @@
-import { FILES, FOLDER } from "./pictures/folder.ts";
-import { PAGE } from "./pictures/pages.ts";
 // The file names around the drawing. They are real text, moved with the picture they belong to.
+import { FILES, SCREEN } from "./pictures/computer.ts";
+import { PAGE } from "./pictures/pages.ts";
 import type { Scenery } from "./scenery.ts";
-import { dealtAt, mergedAt, ramp, resizedAt, soundAt, squeezedAt } from "./timeline.ts";
+import { clamp } from "./tiles.ts";
+import { dealtAt, mergedAt, ramp, soundAt } from "./timeline.ts";
 
 const UNDER = 14;
+const OVER = 8;
+/** Air between two names that meet. */
+const APART = 12;
 
-interface Spot {
+/** A name as it was measured, in px, and where it goes. */
+interface Name {
+  el: HTMLElement;
+  w: number;
+  h: number;
+  /** Its left end, or its middle for the ones centred by `story.css`. */
   x: number;
   y: number;
   /** Opacity, 0..1. */
   shown: number;
-  /** 0 for the first name or size, 1 once it has changed into the second. */
-  changed: number;
 }
 
-/** Where a name sits: its left end, or its middle for the ones centred by `story.css`. */
-type Place = (scenery: Scenery, s: number, out: Spot) => void;
+/** Puts a name in its place. `other` gives the measures of another name. */
+type Place = (name: Name, scenery: Scenery, s: number, other: (id: string) => Name) => void;
 
 const during = (s: number, a: number, b: number, c: number, d: number) =>
   ramp(s, a, b) * (1 - ramp(s, c, d));
 
-/** Room for the photo's name and size, the longest line of all. */
-const LONGEST = 250;
+/** Keeps a whole line on the screen. */
+const inside = (x: number, w: number, { width, gutter }: Scenery) =>
+  clamp(x, Math.min(gutter, width - w), Math.max(0, width - gutter - w));
 
-const photo: Place = ({ photo: { before }, width, gutter }, s, out) => {
-  out.x = Math.max(gutter, Math.min(before.x, width - gutter - LONGEST));
-  out.y = before.y + before.h + UNDER;
-  out.shown = during(s, 1.15, 1.35, 2.25, 2.4);
-  out.changed = resizedAt(s);
+/** The photo as it was, on the outline it leaves behind. */
+const photoBefore: Place = (name, scenery, s) => {
+  const { before } = scenery.photo;
+  name.x = inside(before.x, name.w, scenery);
+  name.y = before.y - OVER - name.h;
+  name.shown = during(s, 1.15, 1.35, 2.38, 2.5);
+};
+const photoAfter: Place = (name, scenery, s) => {
+  const { after } = scenery.photo;
+  name.x = inside(after.x, name.w, scenery);
+  name.y = after.y + after.h + UNDER;
+  name.shown = during(s, 1.72, 1.9, 2.38, 2.5);
 };
 
 const page =
   (index: number): Place =>
-  ({ pages }, s, out) => {
+  (name, { pages }, s) => {
     const { x, y } = pages.dealt[index];
-    out.x = x;
-    out.y = y + (PAGE.rows / 2) * pages.cell + 5;
-    // Once no later page flies past it any more.
-    const landed = 0.74 + (index % 2) * 0.14;
-    out.shown = ramp(dealtAt(s), landed, landed + 0.1) * (1 - ramp(mergedAt(s), 0, 0.2));
+    name.x = x;
+    name.y = y + (PAGE.rows / 2) * pages.cell + 5;
+    // All four together, once the last page has flown past the others.
+    name.shown = ramp(dealtAt(s), 0.87, 0.97) * (1 - ramp(mergedAt(s), 0, 0.2));
   };
 
-const pile: Place = ({ pages }, s, out) => {
-  out.x = pages.pile.x;
-  out.y = pages.outline.y + pages.outline.h + UNDER;
-  out.shown = during(s, 3.85, 4, 5.05, 5.15);
-  out.changed = squeezedAt(s);
+const pileBefore: Place = (name, scenery, s) => {
+  const { outline } = scenery.pages;
+  name.x = inside(outline.x, name.w, scenery);
+  name.y = outline.y - OVER - name.h;
+  name.shown = during(s, 4.25, 4.4, 5.4, 5.5);
+};
+const pileAfter: Place = (name, { pages }, s) => {
+  name.x = pages.pile.x;
+  name.y = pages.squeezedBottom + UNDER;
+  name.shown = during(s, 4.68, 4.8, 5.4, 5.5);
 };
 
 /** The two names of the video meet where the film turns into sound. */
 const sweep = ({ width }: Scenery, s: number) => soundAt(s) * width;
-const video: Place = (scenery, s, out) => {
-  const { strip, width } = scenery;
-  out.x = Math.max(scenery.gutter, sweep(scenery, s) + 12);
-  out.y = strip.bottom + UNDER;
-  out.shown = during(s, 6.05, 6.2, 7.4, 7.5) * (out.x + 130 < width ? 1 : 0);
+const video: Place = (name, scenery, s) => {
+  name.x = Math.max(scenery.gutter, sweep(scenery, s) + APART);
+  name.y = scenery.strip.bottom + UNDER;
+  name.shown = during(s, 6.5, 6.65, 7.8, 7.9) * Number(name.x + name.w < scenery.width);
 };
-const audio: Place = (scenery, s, out) => {
-  const { strip } = scenery;
-  out.x = scenery.gutter;
-  out.y = strip.bottom + UNDER;
-  out.shown =
-    during(s, 6.35, 6.36, 7.2, 7.35) *
-    ramp(sweep(scenery, s), scenery.gutter + 110, scenery.gutter + 145);
+const audio: Place = (name, scenery, s) => {
+  name.x = scenery.gutter;
+  name.y = scenery.strip.bottom + UNDER;
+  const end = name.x + name.w;
+  name.shown = ramp(sweep(scenery, s), end - APART, end + APART * 2) * (1 - ramp(s, 7.8, 7.95));
 };
 
-const text: Place = ({ firstWord: { y }, gutter }, s, out) => {
-  out.x = gutter;
-  out.y = y - 40;
-  out.shown = during(s, 7.62, 7.78, 8.7, 8.8);
+const text: Place = (name, { firstWord: { y }, gutter }, s) => {
+  name.x = gutter;
+  name.y = y - UNDER - name.h;
+  name.shown = during(s, 8.22, 8.38, 9.4, 9.5);
 };
 
+/** Each file's name stands over it, on the screen of the computer. */
 const file =
-  (index: number): Place =>
-  ({ folder: { left, top, cell } }, s, out) => {
-    out.x = left + ((FILES[index].left + FILES[index].right + 1) / 2) * cell;
-    out.y = top + FOLDER.rows * cell + UNDER;
-    out.shown = during(s, 9.4 + index * 0.08, 9.55 + index * 0.08, 9.88, 10);
+  (index: 0 | 1): Place =>
+  (name, { computer: { left, top, cell } }, s, other) => {
+    const middle = (i: number) => left + (FILES.left[i] + FILES.cols / 2) * cell;
+    // Long names next to each other move apart, as far as the screen allows.
+    const half = (other("file-1").w + other("file-2").w) / 4 + APART / 2;
+    const between = (middle(0) + middle(1)) / 2;
+    const apart = Math.max(half, middle(1) - between) * (index === 0 ? -1 : 1);
+    const [start, end] = [left + SCREEN.left * cell, left + SCREEN.right * cell];
+    name.x = clamp(between + apart, start + name.w / 2 + 4, end - name.w / 2 - 4);
+    name.y = top + FILES.top * cell - OVER / 2 - name.h;
+    const from = index === 0 ? 10.2 : 10.64;
+    name.shown = during(s, from, from + 0.14, 11.55, 11.65);
   };
 
 const PLACES: Record<string, Place> = {
-  photo,
+  "photo-before": photoBefore,
+  "photo-after": photoAfter,
   "page-1": page(0),
   "page-2": page(1),
   "page-3": page(2),
   "page-4": page(3),
-  pile,
+  "pile-before": pileBefore,
+  "pile-after": pileAfter,
   video,
   audio,
   text,
@@ -95,20 +121,35 @@ const PLACES: Record<string, Place> = {
 };
 
 export class Names {
-  private readonly spot: Spot = { x: 0, y: 0, shown: 0, changed: 0 };
-  private readonly els = [...document.querySelectorAll<HTMLElement>("[data-name]")];
+  private readonly names = new Map(
+    [...document.querySelectorAll<HTMLElement>("[data-name]")].map((el): [string, Name] => [
+      el.dataset.name ?? "",
+      { el, w: 0, h: 0, x: 0, y: 0, shown: 0 },
+    ]),
+  );
+  private readonly other = (id: string) => {
+    const name = this.names.get(id);
+    if (!name) throw new Error(`Landing page: no file name called ${id}`);
+    return name;
+  };
+
+  /** Reads how long each name is: that depends on the window and on the reader's own font size. */
+  measure(): void {
+    for (const name of this.names.values()) {
+      name.w = name.el.offsetWidth;
+      name.h = name.el.offsetHeight;
+    }
+  }
 
   /** `only` limits it to the names of one scene, for the still layout. */
   render(scenery: Scenery, s: number, only?: HTMLElement): void {
-    for (const el of this.els) {
-      if (only && !only.contains(el)) continue;
-      const { spot } = this;
-      spot.changed = 0;
-      PLACES[el.dataset.name ?? ""]?.(scenery, s, spot);
-      el.style.visibility = spot.shown > 0.01 ? "visible" : "hidden";
-      el.style.opacity = spot.shown.toFixed(3);
-      el.style.translate = `${spot.x.toFixed(1)}px ${spot.y.toFixed(1)}px`;
-      el.style.setProperty("--changed", ramp(spot.changed, 0.35, 0.65).toFixed(3));
+    for (const [id, name] of this.names) {
+      if (only && !only.contains(name.el)) continue;
+      PLACES[id]?.(name, scenery, s, this.other);
+      const { style } = name.el;
+      style.visibility = name.shown > 0.01 ? "visible" : "hidden";
+      style.opacity = name.shown.toFixed(3);
+      style.translate = `${name.x.toFixed(1)}px ${name.y.toFixed(1)}px`;
     }
   }
 }
