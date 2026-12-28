@@ -55,7 +55,7 @@
     background-color: var(--color-snow-white);
     color: var(--color-midnight-indigo);
     font-family: var(--font-gilroy);
-    font-size: 17px;
+    font-size: 1.0625rem;
     line-height: 1.55;
   }
   h1,
@@ -83,6 +83,7 @@
   .button {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     min-height: 50px;
     padding: 0 26px;
     border: 1px solid var(--color-action-blue);
@@ -90,7 +91,7 @@
     background: var(--color-action-blue);
     color: var(--color-snow-white);
     font-weight: 600;
-    white-space: nowrap;
+    text-align: center;
     transition: background-color 0.15s, border-color 0.15s, color 0.15s;
   }
   .button:hover {
@@ -117,11 +118,13 @@
     z-index: 20;
     top: 12px;
     left: 12px;
+    max-width: calc(100vw - 24px);
     padding: 10px 16px;
     border-radius: 8px;
     background: var(--color-midnight-indigo);
     color: var(--color-snow-white);
-    transform: translateY(-80px);
+    /* By its own height: with a large browser font it takes several lines. */
+    transform: translateY(calc(-100% - 20px));
   }
   .skip:focus {
     transform: none;
@@ -138,10 +141,13 @@
     justify-content: space-between;
     background: var(--color-snow-white);
   }
+  /* The header keeps its height, so with very large text its words stop growing at some point. */
   .site-header nav {
     display: flex;
     align-items: center;
     gap: 28px;
+    font-size: min(1.0625rem, 26px, 5vw);
+    white-space: nowrap;
   }
   .site-header nav a:not(.button),
   .site-footer a {
@@ -158,7 +164,7 @@
     align-items: center;
     gap: 10px;
     min-height: 44px;
-    font-size: 22px;
+    font-size: min(1.375rem, 32px, 6.4vw);
     font-weight: 700;
     letter-spacing: -0.03em;
   }
@@ -240,7 +246,14 @@
       grid-template-columns: 1fr 1fr;
     }
   }
-  @media (width >= 900px) {
+  @media (640px <= width < 1200px) {
+    .facts {
+      grid-template-columns: 1fr 1fr;
+      column-gap: clamp(32px, 5vw, 80px);
+    }
+  }
+  /* Any narrower, and nobody could read the words in two screenshots side by side. */
+  @media (width >= 1200px) {
     .shots {
       grid-template-columns: 1fr 1fr;
     }
@@ -276,7 +289,8 @@
     gap: 28px;
   }
 
-  @media (width < 380px) {
+  /* On a phone it would read as part of the name beside it. It is also in the hero and the footer. */
+  @media (width < 480px) {
     .link-github {
       display: none;
     }
@@ -290,6 +304,31 @@
     }
     .site-header nav {
       gap: 18px;
+    }
+  }
+
+  @media print {
+    .skip,
+    .site-header nav {
+      display: none;
+    }
+    .site-header {
+      position: static;
+      padding: 0;
+    }
+    .details,
+    .site-footer {
+      padding-inline: 0;
+      background: none;
+    }
+    /* Paper has no blue behind the label. */
+    .button {
+      color: var(--color-midnight-indigo);
+    }
+    .tools li,
+    figure,
+    .facts > div {
+      break-inside: avoid;
     }
   }
 }
