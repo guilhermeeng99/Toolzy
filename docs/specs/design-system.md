@@ -1,7 +1,7 @@
 # Design System Spec
 
 > **Status**: Shipped (tokens + shared components in the desktop app)
-> **Last updated**: 2026-05-22
+> **Last updated**: 2026-12-28
 > **Coverage**: Theme, Colors, Typography, Spacing, Radius, Elevation, Components, Layout, Do/Don't, a11y
 > **Source of truth**: `app/src/styles.css` (`@theme` block); shared components in
 > `app/src/components/ui.tsx`. Derived from the Calendly reference the owner provided.
@@ -35,6 +35,9 @@ reference vocabulary stay aligned:
 --font-gilroy: "Montserrat", ui-sans-serif, system-ui, sans-serif;
 ```
 
+The site bundles the variable build of the same family (`@fontsource-variable/montserrat`, Latin
+only) under the same token.
+
 If a licensed Gilroy is ever purchased, swap the `--font-gilroy` value — no component changes
 needed. Weights used: 400 / 500 / 600 / 700.
 
@@ -59,12 +62,12 @@ Light theme. Use the Tailwind utility, never the raw hex.
 | `text-black` | `#0A0A0A` | General body text / default links (never pure `#000`). |
 | `success` | `#1a7f4b` | Success feedback (download/convert saved). Semantic status token. |
 | `danger` | `#c2362f` | Failure feedback (errors). Semantic status token. |
-| `lavender-glow` | `#e55cff` | Decorative accent — **site only** (hero shapes). |
-| `skybound-blue` | `#0099ff` | Decorative accent — **site only** (hero shapes). |
+| `tile-ink`, `tile-deep`, `tile-blue` | `#0b3558`, `#004eba`, `#006bff` | The dark tiles of the drawing — **site only**. |
+| `tile-sky`, `tile-haze`, `tile-paper` | `#3d9bff`, `#a6d0ff`, `#dfe9f6` | The light tiles of the drawing — **site only**. |
 
-Rule: the decorative accents (`lavender-glow`, `skybound-blue` — defined in
-`site/src/styles.css` only) are for **graphics/illustration only**, never for text blocks or as
-a second CTA color. The wider Calendly reference palette (royal-amethyst, ocean-glimmer,
+Rule: the `tile-*` colors (defined in `site/src/styles.css` only) are for the landing page's
+drawing ([landing-page.md](landing-page.md)), never for text or as a second CTA color. The wider
+Calendly reference palette (royal-amethyst, ocean-glimmer,
 sunset-gold, …) is **not tokenized** in code — add a `@theme` token before using one.
 
 ---
@@ -85,8 +88,9 @@ Family: `font-gilroy` (Montserrat). Scale (each utility carries its line-height)
 | `text-display-lg` | 68px | 1.1 | page hero (desktop) |
 
 > **Defined where:** the app (`app/src/styles.css`) ships through `text-display-sm` (it only
-> needs the smaller end). The landing site (`site/src/styles.css`) additionally defines
-> `text-display` / `text-display-lg` for its hero. Add a token before using it.
+> needs the smaller end). `text-display` and `text-display-lg` are not defined in code: the
+> landing site sizes its headings from the window, so a caption always fits beside its drawing.
+> Add a token before using it.
 
 Weights: `font-normal` 400 (body) · `font-medium` 500 (nav) · `font-semibold` 600 (titles,
 buttons) · `font-bold` 700 (display headlines). Letter spacing: normal.
@@ -162,25 +166,24 @@ underline or color shift on hover.
 
 ## 8. Layout
 
-- **Container**: max-width centered (app `max-w-[1000px]`, site `max-w-[1100px]`), horizontal
-  padding `px-6` (24px). Background `snow-white`; alternating sections may use `cloud-mist`.
-- **Header**: sticky top bar, `bg-snow-white/90` + backdrop blur, hairline
-  `border-b border-outline-gray`. App: logo + a `native` badge, tool-tab pills, and a version /
-  "Update to vX" button (right). Site: logo (left), section nav (Features, GitHub), and a
-  right-aligned **Download** CTA.
-- **Hero**: large centered (or left) headline (`text-display-lg`, `font-bold`,
-  `text-midnight-indigo`), supporting paragraph (`text-subheading`, `text-slate-blue`), a
-  primary CTA, optionally a floating product card with abstract accent shapes behind it.
+- **Container**: app: max-width centered (`max-w-[1000px]`), horizontal padding `px-6` (24px).
+  Site: full width with a `--gutter` of 6vw (20px to 96px). Background `snow-white`; alternating sections may use `cloud-mist`.
+- **Header**: app: sticky top bar, `bg-snow-white/90` + backdrop blur, hairline
+  `border-b border-outline-gray`, with the logo + a `native` badge, tool-tab pills, and a version /
+  "Update to vX" button (right). Site: fixed, solid white, no line and no blur: logo (left), two
+  links and the **Download** CTA (right).
+- **Site hero**: left headline (`font-bold`, `text-midnight-indigo`), supporting paragraph
+  (`text-slate-blue`) and a primary CTA, beside the knife made of tiles.
 - **Vertical rhythm**: ~40px section gap; comfortable breathing room.
 
 ---
 
 ## 9. Imagery
 
-Product mockups inside cards with `shadow-sm-2`. Decorative **abstract fluid shapes** in the
-vibrant accents (lavender/amethyst/gold/sky), slightly overlapping, behind product cards —
-energetic, never overwhelming. Icons: simple line/filled, in `midnight-indigo` or
-`slate-blue`. Profile photos only as small circles in social proof.
+The site has one kind of illustration: flat square tiles in the six `tile-*` blues, from the big
+drawing down to the small mosaic of each tool. No abstract shapes, gradients, glows or shadows.
+Screenshots show the real app with example files, inside a hairline `platinum-tint` border and a
+16px radius. App icons: simple line/filled, in `midnight-indigo` or `slate-blue`.
 
 ---
 
@@ -215,5 +218,6 @@ energetic, never overwhelming. Icons: simple line/filled, in `midnight-indigo` o
 ## 12. Out of scope (V1)
 
 - Dark theme (backlog; tokens are structured so a `.dark` override can be added later).
-- Motion/animation system beyond simple hover transitions.
+- Motion in the app beyond simple hover transitions. The site's motion has its own spec:
+  [landing-page.md](landing-page.md).
 - Licensed Gilroy (using Montserrat substitute — see §1).

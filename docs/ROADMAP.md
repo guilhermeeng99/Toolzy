@@ -1,6 +1,6 @@
 # Toolzy — Roadmap
 
-> **Last updated**: 2026-05-25
+> **Last updated**: 2026-12-28
 > Single source of truth for what is **done**, **in progress**, and **planned**.
 > Update in the same change that shifts scope (see `CLAUDE.md` → Post-Change Checklist).
 
@@ -63,7 +63,8 @@ desktop-only native — the web build and monorepo were removed (see
   `with_suffix`, `atempo_chain`, `probe_duration`); filter/arg builders cargo-tested. Specs:
   [audio-edit](specs/audio-edit.md) + [video-edit](specs/video-edit.md).
 - ✅ **F — Landing site**: static `site/` (Vite + Tailwind) presenting the app + a download
-  CTA to GitHub Releases.
+  CTA to GitHub Releases. Rebuilt in 2026-12 as a scroll-driven story in which the same 1,200
+  tiles make every picture. Spec: [landing page](specs/landing-page.md).
 - ✅ **G — Release & distribution**: GitHub Actions pipeline — CI (Biome + app/site build +
   `cargo test`) gates a patch bump → tag → **signed Windows installer** via `tauri-action`,
   published to GitHub Releases. In-app **auto-update** (`tauri-plugin-updater`, minisign-verified
