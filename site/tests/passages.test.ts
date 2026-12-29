@@ -41,24 +41,62 @@ function momentOf(p: number, k: number): number {
   return low;
 }
 
+interface Square {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Paints a moment and hands over the box of every square with its colour, from back to front. */
+function paint(scenery: Scenery, s: number, square: (box: Square, colour: string) => void): void {
+  let path: Square[] = [];
+  const ctx = {
+    fillStyle: "",
+    beginPath: () => {
+      path = [];
+    },
+    rect: (x: number, y: number, w: number, h: number) =>
+      path.push({ left: x, top: y, right: x + w, bottom: y + h }),
+    moveTo: (x: number, y: number) => path.push({ left: x, top: y, right: x, bottom: y }),
+    lineTo: (x: number, y: number) => {
+      const box = path[path.length - 1];
+      box.left = Math.min(box.left, x);
+      box.top = Math.min(box.top, y);
+      box.right = Math.max(box.right, x);
+      box.bottom = Math.max(box.bottom, y);
+    },
+    fill: () => {
+      for (const box of path) square(box, ctx.fillStyle);
+    },
+    ...Object.fromEntries(["closePath", "stroke", "clearRect"].map((name) => [name, () => {}])),
+  };
+  const pen = { ctx, paper: "0", tones: ["1", "2", "3", "4", "5", "6"] } as unknown as Pen;
+  drawTiles(pen, scenery, at(s));
+}
+
 /** The vertical reach of everything the story paints at a moment, tiles and their paper alike. */
 function painted(scenery: Scenery, s: number): { top: number; bottom: number } {
   const reach = { top: 1e9, bottom: -1e9 };
-  const see = (y: number) => {
-    reach.top = Math.min(reach.top, y);
-    reach.bottom = Math.max(reach.bottom, y);
-  };
-  const ctx = {
-    rect: (_x: number, y: number, _w: number, h: number) => [y, y + h].forEach(see),
-    moveTo: (_x: number, y: number) => see(y),
-    lineTo: (_x: number, y: number) => see(y),
-    ...Object.fromEntries(
-      ["beginPath", "closePath", "fill", "stroke", "clearRect"].map((name) => [name, () => {}]),
-    ),
-  };
-  const pen = { ctx, paper: "", tones: [] } as unknown as Pen;
-  drawTiles(pen, scenery, at(s));
+  paint(scenery, s, ({ top, bottom }) => {
+    reach.top = Math.min(reach.top, top);
+    reach.bottom = Math.max(reach.bottom, bottom);
+  });
   return reach;
+}
+
+/** The colour that shows at every `step` px of the window. */
+function seen(scenery: Scenery, s: number, step: number): Uint8Array {
+  const cols = Math.ceil(scenery.width / step);
+  const rows = Math.ceil(scenery.height / step);
+  const colours = new Uint8Array(cols * rows);
+  paint(scenery, s, ({ left, top, right, bottom }, colour) => {
+    const [from, to] = [Math.max(0, Math.ceil(left / step)), Math.min(cols, right / step)];
+    for (let r = Math.max(0, Math.ceil(top / step)); r < Math.min(rows, bottom / step); r++) {
+      for (let c = from; c < to; c++) colours[r * cols + c] = Number(colour);
+    }
+  });
+  return colours;
 }
 
 test("the computer stands finished for at least 0.8 screens, with its caption", () => {
@@ -114,6 +152,34 @@ test("a tile of the page only lets go when the film passes right behind it", () 
       pictures[p + 1].place(dance.slotOf[p + 1][n], to);
       const hop = Math.abs(to.x - from.x) / strip.cell;
       assert.ok(hop < 4, `${w}x${h}: ${hop.toFixed(1)} tiles sideways`);
+    }
+  }
+});
+
+test("the lock comes out from behind the PDF bit by bit, never in a single frame", () => {
+  for (const [w, h] of SIZES) {
+    const scenery = buildScenery(boxFor(w, h));
+    // Three by three points in each cell of the squeezed pile.
+    const step = scenery.pages.pileCell * 0.22;
+    let before = seen(scenery, 4.79, step);
+    for (let s = 4.792; s < 5.3; s += 0.002) {
+      const now = seen(scenery, s, step);
+      const changed = now.filter((colour, i) => colour !== before[i]).length / 9;
+      assert.ok(changed < 40, `${w}x${h} at ${s.toFixed(3)}: ${changed} tiles at once`);
+      if (s < 4.805) assert.equal(changed, 0, `${w}x${h} at ${s.toFixed(3)}`);
+      before = now;
+    }
+  }
+});
+
+test("no tile crosses the lower edge of a phone's stage, so none is cut off there", () => {
+  for (const [w, h] of [
+    [390, 754],
+    [360, 650],
+  ]) {
+    const scenery = buildScenery(boxFor(w, h));
+    for (let s = 0; s <= FILM_END; s += 0.05) {
+      assert.ok(painted(scenery, s).bottom <= h, `${w}x${h} at ${s.toFixed(2)}`);
     }
   }
 });

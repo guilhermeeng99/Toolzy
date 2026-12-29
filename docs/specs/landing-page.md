@@ -1,7 +1,7 @@
 # Landing Page Spec
 
 > **Status**: Shipped
-> **Last updated**: 2026-12-28
+> **Last updated**: 2026-12-29
 > **Coverage**: the public page in [`site/`](../../site/): story, layouts, facts, drawing data
 
 The page at <https://guilhermeeng99.github.io/Toolzy/> tells what Toolzy does as one
@@ -29,7 +29,7 @@ readable order.
 |---|---|---|
 | `hero` | The pocket knife from the logo; its tools swing open when the page loads | A pocket knife for your files. |
 | `image` | Stream off the tools and paint a photo, row by row. The photo shrinks while a wave turns its tiles over: a HEIC becomes a smaller JPG, inside the outline of its old size, with the name and size of both | Photos that open anywhere. |
-| `pdf` | The photo is cut into four strips, each dealt as a page. The four pages lie still, then go on one pile, are squeezed inside the outline of the old size, and locked | Loose pages, one PDF. |
+| `pdf` | The photo is cut into four strips, each dealt as a page. The four pages lie still, then go on one pile, are squeezed inside the outline of the old size, and locked: the lock slides out from behind the pile and round to the front | Loose pages, one PDF. |
 | `media` | The locked page moves up and a film is pulled out from behind it to both sides, taking the page along column by column, the lock last. The film shows a birthday cake whose candles are blown out. It then feeds itself into its own sound | Keep just the sound. |
 | `text` | The sound bars fall over like dominoes and lie down as a block under each word. Here the words are the picture: they are large, and the heading is small | Speech, written down. |
 | `private` | The words are picked up from the last one back and build a computer: stand, frame, taskbar, then a folder on its screen with the sound file in it. The text file drops in beside it | Nothing leaves your PC. |

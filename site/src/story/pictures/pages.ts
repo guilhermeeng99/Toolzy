@@ -15,6 +15,7 @@ import {
   SKY,
   TILES,
   type Tile,
+  clamp,
   layersBy,
   range,
   smooth,
@@ -94,18 +95,20 @@ const lockCells = LOCK.flatMap((row, r) =>
   ),
 );
 const BACK = PAGE.count - 1;
-/** The lock is made of tiles of the last page that the pile hides... */
-const HIDDEN = range(TILES).filter((slot) => {
-  const { page, c, r } = PAGE_CELLS[slot];
-  return page === BACK && r >= BACK && c < PAGE.cols - BACK;
-});
-/** ...and they come out, row by row, from behind its right edge, which still shows. */
-const EDGE = range(PER_PAGE).filter((slot) => PAGE_CELLS[slot].c >= PAGE.cols - BACK);
-/** Per slot: its place in the lock, or -1. */
+/**
+ * Per slot: its place in the lock, or -1. The lock is made of the tiles of the last page that lie
+ * right behind it, where the pile hides them.
+ */
 const partOf = new Int16Array(TILES).fill(-1);
-lockCells.forEach((_, part) => {
-  partOf[HIDDEN[part]] = part;
+lockCells.forEach(({ c, r }, part) => {
+  partOf[BACK * PER_PAGE + r * PAGE.cols + c] = part;
 });
+/** The rows of the lock set off one after the other, the lowest first. Shares of `locked`. */
+const LOCK_STEP = 0.025;
+const LOCK_TRIP = 0.5;
+const setsOff = (r: number) => (LOCK.length - (r - LOCK_AT.r)) * LOCK_STEP;
+/** Where each column of it turns round: past the edge of the last page, a little closed up. */
+const turnsAt = (c: number) => PAGE.cols + 0.2 + (c - LOCK_AT.c) * 0.92;
 const BARE = { left: 2, right: 12, top: 3, bottom: 16 };
 
 /** The front page and the lock on it: the tiles that leave the pile last. */
@@ -120,10 +123,19 @@ const UNLOCKED: readonly Layer[] = layersBy(
   (slot) => BACK - PAGE_CELLS[slot].page,
   [true, true, true, true],
 );
-/** The same with the lock on top, on the grid of the page under it. */
-const LOCKED: readonly Layer[] = layersBy(
-  (slot) => (partOf[slot] >= 0 ? PAGE.count : BACK - PAGE_CELLS[slot].page),
-  [true, true, true, true, false],
+/**
+ * The same while the lock goes on, by how many of its rows have come round to the front. The others
+ * are still behind the pile, so they can only come into view past its edge.
+ */
+const LOCKING: readonly (readonly Layer[])[] = range(LOCK.length + 1).map((round) =>
+  layersBy(
+    (slot) => {
+      const lock = lockCells[partOf[slot]];
+      if (!lock) return PAGE.count - PAGE_CELLS[slot].page;
+      return LOCK_AT.r + LOCK.length - lock.r <= round ? PAGE.count + 1 : 0;
+    },
+    [false, true, true, true, true, false],
+  ),
 );
 
 interface Frame {
@@ -189,7 +201,10 @@ export class Pages implements Picture {
   }
 
   get layers(): readonly Layer[] {
-    return this.locked > 0 ? LOCKED : UNLOCKED;
+    if (this.locked === 0) return UNLOCKED;
+    // A row is right at its turning point, clear of the pile, when it changes sides.
+    const round = Math.floor((this.locked - LOCK_TRIP / 2) / LOCK_STEP);
+    return LOCKING[clamp(round, 0, LOCK.length)];
   }
 
   /** Lower edge of the pile once it is squeezed. */
@@ -263,18 +278,18 @@ export class Pages implements Picture {
     return k < 0.5 ? tone : PAPER;
   }
 
+  /** Out from behind the pile on the right, then round to the front. */
   private toLock(part: number, out: Tile): void {
     const { c, r, shackle } = lockCells[part];
-    const order = (LOCK.length - (r - LOCK_AT.r)) / LOCK.length;
-    const k = ramp(this.locked, order * 0.25, order * 0.25 + 0.5);
-    const edge = PAGE_CELLS[EDGE[Math.floor((part / lockCells.length) * EDGE.length)]];
-    this.onPage(this.frames[BACK], edge.c, edge.r, out);
-    const [x, y] = [out.x, out.y];
+    const k = ramp(this.locked, setsOff(r), setsOff(r) + LOCK_TRIP);
+    if (k === 0) return;
+    const { x, y } = out;
     this.onPage(this.frames[0], c, r, out);
     // The shackle waits open above the body and drops in last.
     if (shackle) out.y -= (1 - snap(this.locked, 0.78, 1)) * 3 * out.size;
-    // Out from behind the pile on the right, then round to the front.
-    out.x = lerp(x, out.x, k) + Math.sin(Math.PI * k) * PAGE.cols * out.size * 0.8;
+    const { cell } = this.frames[BACK];
+    const swing = x + (turnsAt(c) - c) * cell - (x + out.x) / 2;
+    out.x = lerp(x, out.x, k) + Math.sin(Math.PI * k) * swing;
     out.y = lerp(y, out.y, k);
     out.tone = BLUE;
   }
