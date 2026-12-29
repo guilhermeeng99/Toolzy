@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "./story.css";
 
+/* The old page brings its own CSS: its class names must not add rules to this one. */
+@source not "../public/old";
+
 /* Toolzy design tokens ("Sky Blueprint on Bright Paper"), shared with the app. */
 @theme {
   --color-midnight-indigo: #0b3558;

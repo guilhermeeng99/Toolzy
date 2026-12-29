@@ -33,6 +33,10 @@ pnpm draw      # only when a drawing changes: rewrites the still SVGs in public/
 
 `public/app-*.webp` are screenshots of the app's real interface with example files.
 
+[`public/old/`](public/old/) is the page as it was before the story (built from `099da9b`), kept to look
+back at: <https://guilhermeeng99.github.io/Toolzy/old/>. It is finished output with its own CSS and pictures,
+so nothing here changes it. No link leads to it and search engines are asked to leave it out.
+
 Deploys to **GitHub Pages** automatically via
 [`.github/workflows/deploy-site.yml`](../.github/workflows/deploy-site.yml) (or push `dist/` to any
 static host). The download link in `index.html` points at GitHub Releases.

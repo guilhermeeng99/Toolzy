@@ -9,6 +9,7 @@
       "**/dist/**",
       "**/gen/**",
       "**/target/**",
+      "site/public/old/**",
       "**/tauri.conf.json",
       "app/package.json"
     ]
