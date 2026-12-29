@@ -6,8 +6,9 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 use crate::download::{base_ytdlp_args, run_download, ytdlp_progress_args, DownloadProgress};
+use crate::output_file::save_new;
 use crate::transcription::{
-    ensure_transcription_model_ready, transcribe_path_to_base, TranscribeProgress, TranscribeState,
+    ensure_transcription_model_ready, transcribe_file, TranscribeProgress, TranscribeState,
 };
 
 const BLOCK_PAUSE_MS: u64 = 2_500;
@@ -66,8 +67,8 @@ fn title_from_audio(path: &Path) -> String {
         .to_string()
 }
 
-fn output_base(downloads: &Path, title: &str) -> PathBuf {
-    downloads.join(format!("{title} - transcript"))
+fn markdown_path(downloads: &Path, title: &str) -> PathBuf {
+    downloads.join(format!("{title} - transcript.md"))
 }
 
 /// Cookies are out of scope for link transcription, so the shared base args are built
@@ -112,18 +113,17 @@ fn only_file_in(dir: &Path) -> Option<PathBuf> {
 
 async fn download_audio(
     app: &AppHandle,
+    dir: &Path,
     url: String,
     on_progress: &Channel<DownloadProgress>,
 ) -> Result<PathBuf, String> {
-    let dir = temp_job_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let template = dir.join("%(title)s.%(ext)s").to_string_lossy().to_string();
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let args = build_audio_download_args(template, exe.parent(), url)?;
     let reported = run_download(app, args, on_progress).await?.map(PathBuf::from);
     match reported {
         Some(path) if path.is_file() => Ok(path),
-        _ => only_file_in(&dir)
+        _ => only_file_in(dir)
             .ok_or_else(|| "Download failed. yt-dlp did not save an audio file.".to_string()),
     }
 }
@@ -135,17 +135,19 @@ fn parse_segments(json: &str) -> Result<Vec<TranscriptSegment>, String> {
         .get("transcription")
         .and_then(Value::as_array)
         .ok_or("parse transcript failed: missing transcription array")?;
-    let token_segments: Vec<_> = items.iter().flat_map(token_segments_from_value).collect();
-    if !token_segments.is_empty() {
-        return Ok(token_segments);
+    Ok(items.iter().flat_map(item_segments).collect())
+}
+
+/// The words of one phrase of the transcript, from its tokens where they can be used. A rare
+/// letter ("鬱", an emoji) may be split over two tokens, and is only whole in the phrase.
+fn item_segments(item: &Value) -> Vec<TranscriptSegment> {
+    let tokens = token_segments_from_value(item);
+    let broken = |s: &TranscriptSegment| s.text.contains(char::REPLACEMENT_CHARACTER);
+    if !tokens.is_empty() && !tokens.iter().any(broken) {
+        return tokens;
     }
-    let segments = items
-        .iter()
-        .filter_map(segment_from_value)
-        .filter(|s| !s.text.is_empty())
-        .flat_map(split_segment_by_words)
-        .collect();
-    Ok(segments)
+    let phrase = segment_from_value(item).filter(|s| !s.text.is_empty());
+    phrase.map(split_segment_by_words).unwrap_or_default()
 }
 
 fn segment_from_value(v: &Value) -> Option<TranscriptSegment> {
@@ -341,21 +343,9 @@ fn timestamp(ms: u64) -> String {
     }
 }
 
-fn write_markdown(path: &Path, text: &str) -> Result<(), String> {
-    std::fs::write(path, text).map_err(|e| format!("save transcript failed: {e}"))
-}
-
-fn cleanup_temp(audio: &Path, json: &Path) {
-    let _ = std::fs::remove_file(audio);
-    let _ = std::fs::remove_file(json);
-    if let Some(parent) = audio.parent() {
-        let _ = std::fs::remove_dir(parent);
-    }
-}
-
 /// Download the best available audio for a link, transcribe it locally with
-/// Whisper, and save an organized Markdown transcript to Downloads. The temporary
-/// audio and intermediate Whisper JSON are deleted after the run.
+/// Whisper, and save an organized Markdown transcript to Downloads, as a new file. The
+/// temporary audio is deleted after the run, whatever comes of it.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn transcribe_link(
@@ -371,38 +361,34 @@ pub async fn transcribe_link(
     validate_url(&url)?;
     ensure_transcription_model_ready(&app, &model)?;
 
-    let audio = download_audio(&app, url.clone(), &on_download_progress).await?;
-    let title = title_from_audio(&audio);
-    let json_base = audio.with_file_name("toolzy-transcript");
-    let _ = on_transcribe_progress.send(TranscribeProgress { percent: 0.0 });
-    let result = transcribe_path_to_base(
-        app.clone(),
-        audio.to_string_lossy().to_string(),
-        json_base.clone(),
-        model,
-        language,
-        Some("transcribe".into()),
-        Some("jsonFull".into()),
-        on_transcribe_progress,
-        &state.child,
-    )
-    .await;
+    let run = state.begin()?;
 
-    let json_path = json_base.with_extension("json");
-    let transcript = match result {
-        Ok(t) => t,
-        Err(e) => {
-            cleanup_temp(&audio, &json_path);
-            return Err(e);
-        }
-    };
-    let segments = parse_segments(&transcript.text);
-    cleanup_temp(&audio, &json_path);
-    let segments = segments?;
+    let dir = temp_job_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let heard = async {
+        let audio = download_audio(&app, &dir, url.clone(), &on_download_progress).await?;
+        let _ = on_transcribe_progress.send(TranscribeProgress { percent: 0.0 });
+        let transcript = transcribe_file(
+            &app,
+            &audio.to_string_lossy(),
+            &model,
+            language,
+            "transcribe",
+            "jsonFull",
+            on_transcribe_progress,
+            &run,
+        )
+        .await?;
+        Ok::<_, String>((title_from_audio(&audio), transcript))
+    }
+    .await;
+    // With all that is in it: a download that fails leaves a part of the audio.
+    let _ = std::fs::remove_dir_all(&dir);
+    let (title, transcript) = heard?;
+    let segments = parse_segments(&transcript.text())?;
     let markdown = render_markdown(&title, &url, &transcript.language, &segments);
     let downloads = app.path().download_dir().map_err(|e| e.to_string())?;
-    let md_path = output_base(&downloads, &title).with_extension("md");
-    write_markdown(&md_path, &markdown)?;
+    let md_path = save_new(&markdown_path(&downloads, &title), markdown.as_bytes())?;
 
     Ok(LinkTranscribeResult {
         title,
@@ -417,6 +403,29 @@ pub async fn transcribe_link(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Regression: a letter split over two tokens was saved as "��".
+    #[test]
+    fn a_letter_split_over_two_tokens_is_kept() {
+        let token = |text: &str| serde_json::json!({ "text": text, "offsets": { "from": 0, "to": 9 } });
+        let item = |text: &str, tokens: Vec<Value>| {
+            serde_json::json!({ "text": text, "offsets": { "from": 0, "to": 900 }, "tokens": tokens })
+        };
+        let json = serde_json::json!({ "transcription": [
+            item(" ent rando", vec![token(" ent"), token("rando")]),
+            item(" \u{9b31} ok", vec![token(" \u{fffd}"), token("\u{fffd}"), token(" ok")]),
+        ] });
+        let segments = parse_segments(&json.to_string()).unwrap();
+        let texts: Vec<_> = segments.iter().map(|s| s.text.as_str()).collect();
+        assert_eq!(texts, ["ent", "rando", "\u{9b31} ok"]);
+    }
+
+    /// Regression: "Dr. Smith talk" was saved as "Dr.md".
+    #[test]
+    fn the_whole_title_is_in_the_file_name() {
+        let path = markdown_path(Path::new("/d"), "Dr. Smith talk");
+        assert_eq!(path, Path::new("/d/Dr. Smith talk - transcript.md"));
+    }
 
     #[test]
     fn audio_args_request_best_audio_only() {

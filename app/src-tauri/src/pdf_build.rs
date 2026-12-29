@@ -1,10 +1,12 @@
 use std::io::BufWriter;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use image::DynamicImage;
 use printpdf::{ImageTransform, Mm, PdfDocumentReference};
 use serde::Deserialize;
 
+use crate::image_convert::decode_upright;
+use crate::output_file::save_set;
 use crate::pdf_compress::{append_jpeg_page, encode_jpeg};
 
 // 1 px at 72 dpi -> mm — used to size a page to its image in "fit" mode.
@@ -32,7 +34,7 @@ pub struct ImagesPdfOptions {
 }
 
 /// Combine images into PDF(s). `merge` true → one multi-page PDF at `out_path`;
-/// false → one PDF per image (`<stem>-N.pdf`). Each image is rotated, fitted to the
+/// false → one new PDF per image (`<stem>-N.pdf`). Each image is rotated, fitted to the
 /// chosen page (or sized to itself for "fit"), and embedded as JPEG. Returns the
 /// saved path(s).
 #[tauri::command]
@@ -47,18 +49,20 @@ pub fn images_to_pdf(
     let dims = page_dims(&options.page_size, &options.orientation);
     let margin = margin_mm(&options.margin);
 
-    if options.merge {
+    if options.merge || items.len() == 1 {
         save_doc(build_doc(&items, dims, margin)?, &out_path)?;
         return Ok(vec![out_path]);
     }
 
-    let mut saved = Vec::new();
-    for (i, item) in items.iter().enumerate() {
-        let target = nth_path(&out_path, i, items.len());
-        save_doc(build_doc(std::slice::from_ref(item), dims, margin)?, &target)?;
-        saved.push(target);
-    }
-    Ok(saved)
+    // The save dialog asked about `out_path`, not about these names: they must be free.
+    let out = Path::new(&out_path);
+    let stem = out.file_stem().and_then(|s| s.to_str()).unwrap_or("images");
+    let names = |stem: &str| (1..=items.len()).map(|n| nth_path(out, stem, n)).collect();
+    save_set(stem, names, |i| {
+        build_doc(std::slice::from_ref(&items[i]), dims, margin)?
+            .save_to_bytes()
+            .map_err(|e| format!("encode failed: {e}"))
+    })
 }
 
 /// Build a document with one page per item (rotated, fitted, embedded as JPEG).
@@ -81,12 +85,7 @@ fn build_doc(
 
 /// Decode an image and apply its rotation.
 fn load_rotated(item: &ImageItem) -> Result<DynamicImage, String> {
-    let img = image::ImageReader::open(Path::new(&item.path))
-        .map_err(|e| format!("open failed: {e}"))?
-        .with_guessed_format()
-        .map_err(|e| format!("read failed: {e}"))?
-        .decode()
-        .map_err(|e| format!("decode failed: {e}"))?;
+    let img = decode_upright(Path::new(&item.path))?;
     Ok(match item.rotation % 360 {
         90 => img.rotate90(),
         180 => img.rotate180(),
@@ -150,24 +149,15 @@ fn fit_contain(iw: u32, ih: u32, bw: f32, bh: f32) -> (f32, f32) {
     }
 }
 
-/// Output path for the Nth image when not merging: `<stem>-N.pdf` (or `out_path`
-/// itself for a single image).
-fn nth_path(out_path: &str, index: usize, total: usize) -> String {
-    if total <= 1 {
-        return out_path.to_string();
-    }
-    let p = Path::new(out_path);
-    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("toolzy");
-    p.parent()
-        .unwrap_or_else(|| Path::new(""))
-        .join(format!("{stem}-{}.pdf", index + 1))
-        .to_string_lossy()
-        .to_string()
+/// Path of the Nth PDF (from 1) when not merging: `<stem>-N.pdf` in the folder of `out`.
+fn nth_path(out: &Path, stem: &str, n: usize) -> PathBuf {
+    out.with_file_name(format!("{stem}-{n}.pdf"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
     #[test]
     fn a4_swaps_for_landscape() {
@@ -198,14 +188,33 @@ mod tests {
         assert_eq!(fit_contain(100, 200, 100.0, 100.0), (50.0, 100.0));
     }
 
+    /// Regression: the save dialog asks about `out.pdf`, and an `out-1.pdf` that was already
+    /// there was replaced without a word.
     #[test]
-    fn nth_path_single_uses_out_path() {
-        assert_eq!(nth_path("C:/x/out.pdf", 0, 1), "C:/x/out.pdf");
-    }
-
-    #[test]
-    fn nth_path_multi_appends_index() {
-        assert!(nth_path("C:/x/out.pdf", 1, 3).ends_with("out-2.pdf"));
+    fn separate_pdfs_never_replace_another_file() {
+        let dir = TestDir::new("pdf-separate");
+        let photo = dir.path().join("photo.png");
+        image::RgbImage::new(4, 4).save(&photo).unwrap();
+        let taken = dir.file("out-1.pdf", b"mine");
+        let build = |count: usize, merge: bool| {
+            let item = || ImageItem { path: photo.to_string_lossy().to_string(), rotation: 0 };
+            let options = ImagesPdfOptions {
+                page_size: "a4".into(),
+                orientation: "portrait".into(),
+                margin: "none".into(),
+                merge,
+            };
+            let out = dir.path().join("out.pdf").to_string_lossy().to_string();
+            images_to_pdf((0..count).map(|_| item()).collect(), options, out).unwrap()
+        };
+        assert_eq!(build(2, false).len(), 2);
+        assert_eq!(dir.names(), ["out-1.pdf", "out-2-1.pdf", "out-2-2.pdf", "photo.png"]);
+        assert_eq!(std::fs::read(&taken).unwrap(), b"mine");
+        // One file goes exactly where the dialog said.
+        let chosen = dir.path().join("out.pdf").to_string_lossy().to_string();
+        assert_eq!(build(1, false), std::slice::from_ref(&chosen));
+        assert_eq!(build(2, true), std::slice::from_ref(&chosen));
+        assert!(std::fs::read(chosen).unwrap().starts_with(b"%PDF"));
     }
 
     #[test]

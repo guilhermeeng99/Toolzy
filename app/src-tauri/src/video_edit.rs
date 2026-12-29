@@ -1,11 +1,14 @@
 //! Native video edits via the bundled ffmpeg sidecar: trim, merge, add audio,
 //! rotate, mirror, change speed. Each command validates its options, builds the
 //! ffmpeg args (pure builders below, unit-tested), runs the sidecar, and returns
-//! the saved path. The dedicated Video tab; see `docs/specs/video-edit.md`.
+//! the saved path: a new file beside the input, except for merge, which asks where to
+//! save (so `-y` only ever replaces an empty file or what the user agreed to). The
+//! dedicated Video tab; see `docs/specs/video-edit.md`.
 
 use std::path::{Path, PathBuf};
 
 use crate::ffmpeg::{atempo_chain, run_ffmpeg, with_suffix};
+use crate::output_file::{fill_new, not_a_source};
 use crate::pdf_compress::CompressResult;
 use crate::validate::{require_two_videos, valid_speed, valid_trim_range};
 
@@ -58,6 +61,8 @@ fn merge_args(list: &str, out: &str) -> Vec<String> {
 
 /// Replace the video's audio with `audio` (AAC), ending at the shorter stream.
 fn add_audio_args(video: &str, audio: &str, out: &str) -> Vec<String> {
+    let webm = Path::new(out).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("webm"));
+    let codec = if webm { "libopus" } else { "aac" }; // WebM takes no AAC
     vec![
         "-y".into(),
         "-i".into(),
@@ -71,7 +76,7 @@ fn add_audio_args(video: &str, audio: &str, out: &str) -> Vec<String> {
         "-c:v".into(),
         "copy".into(),
         "-c:a".into(),
-        "aac".into(),
+        codec.into(),
         "-shortest".into(),
         out.into(),
     ]
@@ -142,9 +147,9 @@ pub async fn trim_video(
     end: f64,
 ) -> Result<String, String> {
     valid_trim_range(start, end)?;
-    let out = with_suffix(Path::new(&path), "trimmed").to_string_lossy().to_string();
-    run_ffmpeg(&app, video_trim_args(&path, start, end - start, &out)).await?;
-    Ok(out)
+    let src = Path::new(&path);
+    let fill = |out: String| run_ffmpeg(&app, video_trim_args(&path, start, end - start, &out));
+    fill_new(src, &with_suffix(src, "trimmed"), fill).await
 }
 
 /// Concatenate `paths` (≥ 2 clips, same format) into `out`. Uses the concat
@@ -157,6 +162,7 @@ pub async fn merge_videos(
     out: String,
 ) -> Result<String, String> {
     require_two_videos(paths.len())?;
+    not_a_source(&out, &paths)?;
     let list_path = std::env::temp_dir().join(format!(
         "toolzy-concat-{}.txt",
         std::time::SystemTime::now()
@@ -173,7 +179,7 @@ pub async fn merge_videos(
     Ok(out)
 }
 
-/// Replace `video`'s audio with `audio` (AAC, `-shortest`). Writes
+/// Replace `video`'s audio with `audio` (AAC, Opus in a WebM; `-shortest`). Writes
 /// `base-audio.<ext>` beside the video. Needs the ffmpeg sidecar.
 #[tauri::command]
 pub async fn add_audio_to_video(
@@ -181,9 +187,9 @@ pub async fn add_audio_to_video(
     video: String,
     audio: String,
 ) -> Result<String, String> {
-    let out = with_suffix(Path::new(&video), "audio").to_string_lossy().to_string();
-    run_ffmpeg(&app, add_audio_args(&video, &audio, &out)).await?;
-    Ok(out)
+    let src = Path::new(&video);
+    let fill = |out: String| run_ffmpeg(&app, add_audio_args(&video, &audio, &out));
+    fill_new(src, &with_suffix(src, "audio"), fill).await
 }
 
 /// Rotate the video clockwise by `degrees` (90/180/270). Writes
@@ -195,9 +201,9 @@ pub async fn rotate_video(
     degrees: u32,
 ) -> Result<String, String> {
     let filter = rotate_filter(degrees).ok_or("unsupported rotation")?;
-    let out = with_suffix(Path::new(&path), "rotated").to_string_lossy().to_string();
-    run_ffmpeg(&app, filter_args(&path, &filter, &out)).await?;
-    Ok(out)
+    let src = Path::new(&path);
+    let fill = |out: String| run_ffmpeg(&app, filter_args(&path, &filter, &out));
+    fill_new(src, &with_suffix(src, "rotated"), fill).await
 }
 
 /// Flip the video `"horizontal"` or `"vertical"`. Writes `base-mirrored.<ext>`
@@ -209,9 +215,9 @@ pub async fn mirror_video(
     direction: String,
 ) -> Result<String, String> {
     let filter = mirror_filter(&direction).ok_or("unsupported mirror direction")?;
-    let out = with_suffix(Path::new(&path), "mirrored").to_string_lossy().to_string();
-    run_ffmpeg(&app, filter_args(&path, filter, &out)).await?;
-    Ok(out)
+    let src = Path::new(&path);
+    let fill = |out: String| run_ffmpeg(&app, filter_args(&path, filter, &out));
+    fill_new(src, &with_suffix(src, "mirrored"), fill).await
 }
 
 /// Change playback speed by `factor` (0.5–2.0); audio retimed (needs an audio
@@ -223,9 +229,9 @@ pub async fn change_video_speed(
     factor: f64,
 ) -> Result<String, String> {
     valid_speed(factor)?;
-    let out = with_suffix(Path::new(&path), "speed").to_string_lossy().to_string();
-    run_ffmpeg(&app, video_speed_args(&path, &video_speed_filter(factor), &out)).await?;
-    Ok(out)
+    let src = Path::new(&path);
+    let fill = |out: String| run_ffmpeg(&app, video_speed_args(&path, &video_speed_filter(factor), &out));
+    fill_new(src, &with_suffix(src, "speed"), fill).await
 }
 
 /// CRF (quality; higher = smaller), an optional downscale filter, and audio bitrate
@@ -282,8 +288,9 @@ pub async fn compress_video(
     path: String,
     level: String,
 ) -> Result<CompressResult, String> {
-    let out = compressed_out(Path::new(&path)).to_string_lossy().to_string();
-    run_ffmpeg(&app, compress_args(&path, &level, &out)).await?;
+    let src = Path::new(&path);
+    let fill = |out: String| run_ffmpeg(&app, compress_args(&path, &level, &out));
+    let out = fill_new(src, &compressed_out(src), fill).await?;
     let before = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     let after = std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0);
     Ok(CompressResult { path: out, before, after })
@@ -330,6 +337,8 @@ mod tests {
         assert!(a.contains(&"1:a:0".to_string()));
         assert!(a.contains(&"-shortest".to_string()));
         assert!(a.contains(&"aac".to_string()));
+        let webm = add_audio_args("v.webm", "a.mp3", "v-audio.WEBM");
+        assert!(webm.contains(&"libopus".to_string()) && !webm.contains(&"aac".to_string()));
     }
 
     #[test]

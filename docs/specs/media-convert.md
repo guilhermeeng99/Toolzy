@@ -1,7 +1,7 @@
 # Media Convert Feature Spec
 
 > **Status**: Shipped (native). Audio targets via the ffmpeg sidecar.
-> **Last updated**: 2026-05-22
+> **Last updated**: 2026-12-29
 > **Environment**: desktop (native)
 
 Convert the user's own audio/video files to audio formats using the bundled **native ffmpeg**
@@ -32,8 +32,9 @@ async fn convert_media(app: AppHandle, path: String, target: String) -> Result<S
 ```
 
 - Builds `ffmpeg -y -i <path> -vn <codec…> <out>` (`-vn` drops video), runs the **ffmpeg
-  sidecar** (`app.shell().sidecar("ffmpeg")`), writes `base.<target>` beside the input, returns
-  the path. Non-zero exit → `Err` with the stderr tail.
+  sidecar** (`app.shell().sidecar("ffmpeg")`), writes `base.<target>` beside the input
+  (`base-2.<target>` if that name is taken), returns the path. Non-zero exit → `Err` with the
+  stderr tail.
 - Requires the bundled `ffmpeg` sidecar at runtime.
 
 UI wrapper: `app/src/lib/media.ts` → `convertMedia`.
@@ -43,7 +44,9 @@ UI wrapper: `app/src/lib/media.ts` → `convertMedia`.
 ## 3. Business Rules
 
 1. **`-vn`** drops any video stream; output is audio only.
-2. **Output name** = input base name + new extension, in the input's directory.
+2. **Output name** = input base name + new extension, in the input's directory. An existing file is
+   never written over, the input included: same rule and helper as
+   [image conversion](image-conversion.md) (rule 4, `output_file.rs`).
 3. **Codecs**: mp3 = `libmp3lame -q:a 2`; m4a = native `aac -b:a 192k`; wav = `pcm_s16le`.
 4. **Unsupported target** → `Err` before spawning.
 5. **Batch** sequential; one failure doesn't stop the rest.
@@ -65,11 +68,15 @@ Convert; per-file status + saved path. "Converted natively with ffmpeg, on your 
 | ffmpeg sidecar missing | `Err` (sidecar not found) |
 | Unsupported/corrupt media | `Err` with ffmpeg stderr tail |
 | Unknown target | `Err("unsupported target: …")` |
+| Input already in the target format (MP3 → MP3) | converts into `base-2.<target>`; the input stays |
+| Input moved after it was queued | `Err("file not found: …")`; no file |
 
 ---
 
 ## 6. Testing Checklist
 
+- **Rust** (`cargo test`): an existing file is kept and the output takes the next number (rule 2),
+  a failed run or a missing input leaves nothing behind.
 - **Manual / runtime**: MP4 → MP3 happy path (needs the ffmpeg sidecar). Codec arg shape is
   simple and reviewed.
 

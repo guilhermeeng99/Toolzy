@@ -6,7 +6,7 @@ export type { CompressLevel, CompressResult };
 /** Source extensions accepted by the video edit modes. */
 export const VIDEO_EXTENSIONS = ["mp4", "mov", "mkv", "avi", "webm"];
 
-/** Native video edits (ffmpeg sidecar). Single-file edits write beside the input;
+/** Native video edits (ffmpeg sidecar). Single-file edits write a new file beside the input;
  *  merge writes to a chosen path. See `docs/specs/video-edit.md`. */
 
 /** Trim to `[start, end]` seconds, lossless → `base-trimmed.<ext>`. */
@@ -39,7 +39,7 @@ export function changeVideoSpeed(path: string, factor: number): Promise<string> 
   return invoke<string>("change_video_speed", { path, factor });
 }
 
-/** Re-encode a video smaller (H.264/AAC mp4) at `level` → `base-compressed.mp4` beside input. */
+/** Re-encode a video smaller (H.264/AAC mp4) at `level` → a new `base-compressed.mp4` beside it. */
 export function compressVideo(path: string, level: CompressLevel): Promise<CompressResult> {
   return invoke<CompressResult>("compress_video", { path, level });
 }

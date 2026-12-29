@@ -1,7 +1,7 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { useCallback, useState } from "react";
 import { IMAGE_EXTENSIONS } from "../../lib/convert";
-import { extOf } from "../../lib/path";
+import { baseName, extOf } from "../../lib/path";
 import { type Margin, type Orientation, type PageSize, imagesToPdf } from "../../lib/pdf";
 import { useFileDrop } from "../../lib/useFileDrop";
 import { useMultiFile } from "../../lib/useMultiFile";
@@ -79,7 +79,9 @@ export function ImagesToPdf() {
     try {
       const saved = await imagesToPdf(items, { pageSize, orientation, margin, merge }, out);
       setStatus(
-        saved.length > 1 ? `Saved ${saved.length} PDFs next to your file.` : `Saved: ${saved[0]}`,
+        saved.length > 1
+          ? `Saved ${saved.length} PDFs, from ${baseName(saved[0] ?? out)}.`
+          : `Saved: ${saved[0]}`,
       );
     } catch (e) {
       setStatus(`Failed: ${String(e)}`);

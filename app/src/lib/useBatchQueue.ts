@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { baseName, extOf } from "./path";
 
 export type ItemStatus = "pending" | "working" | "done" | "error";
@@ -28,13 +28,16 @@ export function useBatchQueue<T extends object>(
 ) {
   const [items, setItems] = useState<QueueRow<T>[]>([]);
   const [running, setRunning] = useState(false);
+  // A run works through the list it started with, so it has to ask what was removed since.
+  const removed = useRef(new Set<string>());
 
   const addPaths = useCallback(
     (incoming: string[]) => {
       const accepted = incoming.filter((p) => extensions.includes(extOf(p)));
       if (accepted.length === 0) return;
       setItems((prev) => {
-        const known = new Set(prev.map((i) => i.path));
+        // A done row does not count: its `path` may be the saved file, which can be a source too.
+        const known = new Set(prev.filter((i) => i.status !== "done").map((i) => i.path));
         const next = accepted
           .filter((p) => !known.has(p))
           .map((p): QueueRow<T> => {
@@ -65,6 +68,7 @@ export function useBatchQueue<T extends object>(
   }, []);
 
   const remove = useCallback((id: string) => {
+    removed.current.add(id);
     setItems((prev) => prev.filter((i) => i.id !== id));
   }, []);
 
@@ -76,6 +80,7 @@ export function useBatchQueue<T extends object>(
     setRunning(true);
     const queue = items.filter((i) => i.status === "pending" || i.status === "error");
     for (const item of queue) {
+      if (removed.current.has(item.id)) continue;
       setStatus(item.id, "working");
       try {
         applyResult(item.id, await process(item));

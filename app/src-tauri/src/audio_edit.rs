@@ -1,12 +1,13 @@
 //! Native audio edits via the bundled ffmpeg sidecar: trim to a range, change
 //! volume, change speed. Each command validates its options, builds the ffmpeg
 //! args (pure builders below, unit-tested), runs the sidecar, and returns the path
-//! of the file written beside the input. Modes of the Media tab; see
-//! `docs/specs/audio-edit.md`.
+//! of the new file beside the input (`-y` only ever replaces the empty file claimed
+//! for it). Modes of the Media tab; see `docs/specs/audio-edit.md`.
 
 use std::path::Path;
 
 use crate::ffmpeg::{atempo_chain, run_ffmpeg, with_suffix};
+use crate::output_file::fill_new;
 use crate::validate::{valid_speed, valid_trim_range, valid_volume};
 
 /// `-ss`/`-to` are placed **after** `-i` so the cut is accurate (decode-then-trim);
@@ -60,9 +61,9 @@ pub async fn trim_audio(
     end: f64,
 ) -> Result<String, String> {
     valid_trim_range(start, end)?;
-    let out = with_suffix(Path::new(&path), "trimmed").to_string_lossy().to_string();
-    run_ffmpeg(&app, trim_args(&path, start, end, &out)).await?;
-    Ok(out)
+    let src = Path::new(&path);
+    let fill = |out: String| run_ffmpeg(&app, trim_args(&path, start, end, &out));
+    fill_new(src, &with_suffix(src, "trimmed"), fill).await
 }
 
 /// Scale audio volume by `percent` (0 = mute, 100 = unchanged, up to 400). Writes
@@ -74,9 +75,9 @@ pub async fn change_audio_volume(
     percent: u32,
 ) -> Result<String, String> {
     valid_volume(percent)?;
-    let out = with_suffix(Path::new(&path), "volume").to_string_lossy().to_string();
-    run_ffmpeg(&app, volume_args(&path, percent, &out)).await?;
-    Ok(out)
+    let src = Path::new(&path);
+    let fill = |out: String| run_ffmpeg(&app, volume_args(&path, percent, &out));
+    fill_new(src, &with_suffix(src, "volume"), fill).await
 }
 
 /// Change audio speed by `factor` (0.5–2.0; pitch preserved via `atempo`). Writes
@@ -88,9 +89,9 @@ pub async fn change_audio_speed(
     factor: f64,
 ) -> Result<String, String> {
     valid_speed(factor)?;
-    let out = with_suffix(Path::new(&path), "speed").to_string_lossy().to_string();
-    run_ffmpeg(&app, speed_args(&path, factor, &out)).await?;
-    Ok(out)
+    let src = Path::new(&path);
+    let fill = |out: String| run_ffmpeg(&app, speed_args(&path, factor, &out));
+    fill_new(src, &with_suffix(src, "speed"), fill).await
 }
 
 #[cfg(test)]

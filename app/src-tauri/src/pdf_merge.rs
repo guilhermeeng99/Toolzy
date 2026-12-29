@@ -1,3 +1,4 @@
+use crate::output_file::not_a_source;
 use crate::qpdf::run_qpdf;
 
 /// qpdf args that concatenate `inputs` (in list order) into a single `out` PDF.
@@ -23,6 +24,7 @@ pub async fn merge_pdfs(
     if paths.is_empty() {
         return Err("no PDFs provided".into());
     }
+    not_a_source(&out_path, &paths)?;
     run_qpdf(&app, merge_args(&paths, &out_path)).await?;
     Ok(out_path)
 }

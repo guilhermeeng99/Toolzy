@@ -6,7 +6,8 @@ import { Badge, PrimaryButton, dropzoneClass, focusRing } from "./ui";
  * Shared shell for the batch tools (Image convert, Audio convert): a drop zone, then
  * — once files are queued — a run/clear row and a per-file status list. `renderDetail`
  * draws each row's secondary line (size delta, output path, …); `onRemove` adds a
- * per-row remove button when provided. Wire the state from `useBatchQueue`.
+ * per-row remove button when provided (off while that row is being worked on: its file
+ * would be saved anyway). Wire the state from `useBatchQueue`.
  */
 export function BatchPanel<T extends object>({
   items,
@@ -92,7 +93,8 @@ function BatchRow<T extends object>({
           <button
             type="button"
             onClick={() => onRemove(item.id)}
-            className={`text-slate-blue transition-colors hover:text-midnight-indigo ${focusRing}`}
+            disabled={item.status === "working"}
+            className={`text-slate-blue transition-colors hover:text-midnight-indigo disabled:opacity-50 ${focusRing}`}
             aria-label={`Remove ${item.name}`}
           >
             x

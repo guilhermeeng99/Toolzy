@@ -4,12 +4,15 @@ mod ffmpeg;
 mod image_convert;
 mod link_transcription;
 mod media;
+mod output_file;
 mod pdf;
 mod pdf_build;
 mod pdf_compress;
 mod pdf_merge;
 mod pdf_protect;
 mod qpdf;
+#[cfg(test)]
+mod test_dir;
 mod thumbnail;
 mod transcription;
 mod validate;

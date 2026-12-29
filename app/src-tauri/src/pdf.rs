@@ -4,6 +4,9 @@ use std::sync::Mutex;
 use pdfium_render::prelude::*;
 use tauri::Manager;
 
+use crate::image_convert::encode;
+use crate::output_file::save_set;
+
 static PDFIUM_BIND_LOCK: Mutex<()> = Mutex::new(());
 
 /// Locate and bind the pdfium library, trying (in order): the bundled resource
@@ -40,7 +43,10 @@ pub(crate) fn bind_pdfium(app: &tauri::AppHandle) -> Result<Pdfium, String> {
     }
 }
 
-/// Render each PDF page to an image (png | jpg) next to the source file and
+/// JPEG quality of a page.
+const PAGE_QUALITY: u8 = 75;
+
+/// Render each PDF page to a new image (png | jpg) next to the source file and
 /// return the saved paths. `scale` (1..4) controls resolution.
 #[tauri::command]
 pub fn pdf_to_images(
@@ -60,22 +66,22 @@ pub fn pdf_to_images(
     let factor = scale.unwrap_or(2.0).clamp(1.0, 4.0);
     let config = PdfRenderConfig::new().scale_page_by_factor(factor);
 
-    let pages = doc.pages();
-    let total = pages.len() as usize;
-    let mut saved = Vec::new();
-    for (index, page) in pages.iter().enumerate() {
-        let image = page
+    let total = doc.pages().len() as usize;
+    let names = |stem: &str| {
+        let name = |index| src.with_file_name(page_image_name(stem, index, total, ext));
+        (0..total).map(name).collect()
+    };
+    let mut pages = doc.pages().iter();
+    save_set(stem, names, |_| {
+        let image = pages
+            .next()
+            .ok_or("encode failed: page not found")?
             .render_with_config(&config)
             .map_err(|e| format!("encode failed: {e}"))?
             .as_image()
             .map_err(|e| format!("encode failed: {e}"))?;
-        let dest = src.with_file_name(page_image_name(stem, index, total, ext));
-        image
-            .save(&dest)
-            .map_err(|e| format!("encode failed: {e}"))?;
-        saved.push(dest.to_string_lossy().to_string());
-    }
-    Ok(saved)
+        encode(&image, ext, Some(PAGE_QUALITY))
+    })
 }
 
 /// Page image filename `<stem>-<n>.<ext>`: `n` is 1-based and zero-padded to the

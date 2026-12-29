@@ -56,9 +56,9 @@ export function PdfToImages() {
       ) : null}
 
       {error ? <p className="text-body-lg text-midnight-indigo">{error}</p> : null}
-      {pages.length > 0 ? (
+      {pages[0] ? (
         <p className="text-body-lg text-midnight-indigo">
-          Saved {pages.length} page(s) next to the PDF.
+          Saved {pages.length} page(s) next to the PDF, from {baseName(pages[0])}.
         </p>
       ) : null}
     </div>

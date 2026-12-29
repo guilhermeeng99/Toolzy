@@ -1,7 +1,7 @@
 # PDF Tools Feature Spec
 
 > **Status**: Shipped (native). PDF→images · Images→PDF · Merge · Compress · Protect · Unlock.
-> **Last updated**: 2026-05-22
+> **Last updated**: 2026-12-29
 > **Environment**: desktop (native)
 
 Six related tools, all native and on-device, grouped under the **PDF** tab:
@@ -110,7 +110,10 @@ async fn remove_pdf_password(app, path: String, password: String, out_path: Stri
 ## 3. Business Rules
 
 1. **Page/file order preserved.** PDF→images names pages `name-01.png`… (zero-padded).
-   Images→PDF and Merge follow the user-ordered list exactly.
+   Images→PDF and Merge follow the user-ordered list exactly. **A set of files never writes over
+   another file**: when one of its names is taken the whole set moves on (`name-2-01.png`…), so the
+   pages of one run stay together, and a run that fails leaves none of them (`save_set` in
+   `output_file.rs`).
 2. **Scale** (PDF→images) clamps to 1..4 (default 2).
 3. **Merge needs ≥1 file** (≥2 to be meaningful); empty → `Err("no PDFs provided")`.
 4. **Compress** re-rasterizes every page at the level's scale, re-embeds as JPEG (DCTDecode),
@@ -124,7 +127,7 @@ async fn remove_pdf_password(app, path: String, password: String, out_path: Stri
 10. **Images → PDF layout.** Each image is rotated (0/90/180/270); for a fixed page
     (A4/Letter/Legal × portrait/landscape) it is fitted inside the margins (none/small/large)
     and centred, while `fit` sizes the page to the image. `merge` off → one `<stem>-N.pdf` per
-    image. Images embed as JPEG (DCT, q88) to keep the PDF small.
+    image, saved as a set (rule 1): the save dialog only asked about `<stem>.pdf`. Images embed as JPEG (DCT, q88) to keep the PDF small.
 11. **Previews & reorder.** Grid pickers show a native thumbnail per file (`make_thumbnail`,
     PNG data URL — cheap over IPC) and reorder by **pointer drag** (dnd-kit), since the webview's
     OS file-drop handler swallows HTML5 drag events.
@@ -189,6 +192,7 @@ Idle → (pick / drop) → Ready → Running(busy) → Done(saved path) | Error(
 | qpdf sidecar missing | `Err` (qpdf not found) |
 | Corrupt PDF | `decode failed` / qpdf error tail |
 | Merge with <2 files | UI disables run; engine errors on empty |
+| Merge saved under the name of one of its files | `Err` that asks for another name; the file stays |
 | Compress a text-only PDF | works, but text becomes images (documented trade-off) |
 | Wrong password on Unlock | `Err("incorrect password …")` |
 | Empty password on Protect | UI disables run; engine errors |

@@ -1,7 +1,7 @@
 # Transcription Feature Spec
 
 > **Status**: Implemented (verified on Windows incl. NVIDIA GPU; macOS/Linux engine fetch pending)
-> **Last updated**: 2026-05-25
+> **Last updated**: 2026-12-29
 > **Environment**: desktop (native)
 
 Turn an audio (or video) file into text **on the user's machine** using a bundled **Whisper**
@@ -49,8 +49,8 @@ latency.
   **English**) is supported by the command but **not surfaced in the v1 UI** (transcription only);
   translation **into** Portuguese / any non-English target needs a separate MT engine and is
   **out of scope** (§9).
-- **Write beside the input** — `base.txt` / `base.srt` / … in the input's directory (matches
-  audio-edit / convert). One file per run.
+- **Write beside the input** — `base.txt` / `base.srt` / … in the input's directory, with a number
+  when the name is taken (matches audio-edit / convert). One file per run.
 
 ---
 
@@ -137,13 +137,15 @@ fn transcript_output_path(src: &Path, format: &str) -> Option<PathBuf>; // base.
 ```
 
 - **Preprocess**: `ffmpeg -y -i <in> -ar 16000 -ac 1 -c:a pcm_s16le <temp.wav>` via the shared
-  `run_ffmpeg` (ffmpeg.rs). The temp WAV is deleted after the run (success or failure).
+  `run_ffmpeg` (ffmpeg.rs). The temp WAV and the transcript Whisper writes next to it are deleted
+  after the run (success or failure).
 - **Recognize**: `whisper-cli -m <model.bin> -f <temp.wav> -l <auto|code> -t <threads>
   [--translate] -o<fmt> -of <out_base>` (JSON is `-oj`, plus `--print-progress` for the UI bar)
   **plus the fixed anti-hallucination flags**: VAD on with the Silero model
   (`--vad --vad-model <silero.bin>`), greedy/temperature 0, and `max-context 0` (exact flag
-  spellings pinned to the bundled whisper-cli version at build). `-of` is the **original** file's
-  base path (sans extension), so the transcript lands beside the input, not the temp WAV.
+  spellings pinned to the bundled whisper-cli version at build). `-of` is the temp WAV's path (sans
+  extension): Whisper replaces whatever has the name it is given, so it never writes beside the
+  input. The finished transcript is then saved there as a new file (`transcribe_file` → `save_new`).
   Non-zero exit → `Err` with the stderr tail (via the shared sidecar runner).
 - **Models** live under `app_data_dir()/models/ggml-<id>.bin`, with the Silero VAD model beside
   them. `transcribe_audio` returns `Err("model not downloaded: <id>")` if the chosen model is
@@ -156,8 +158,11 @@ fn transcript_output_path(src: &Path, format: &str) -> Option<PathBuf>; // base.
   `app_data_dir()/engine-cuda/`; when present, `transcribe_audio` runs that exe via a plain
   `std::process::Command` (it's outside the sidecar allow-list) and skips progress streaming (GPU
   is fast). `gpu_engine_status` reports the NVIDIA driver (nvcuda.dll) + install state.
-- **Cancel**: the running child is kept in `TranscribeState` (managed Tauri state);
-  `cancel_transcription` kills it. The UI suppresses the resulting error.
+- **Cancel**: `TranscribeState` (managed Tauri state) keeps the latest run with its child, and
+  `cancel_transcription` stops that run only. (An earlier one can still be going: a run outlives a
+  change of tab, which forgets that it was busy.) A cancel before there is a child (while ffmpeg prepares the audio)
+  or with the GPU engine, which cannot be stopped, ends the run as soon as that step is over. Nothing
+  is saved either way. The UI suppresses the resulting error.
 
 UI wrappers: `app/src/lib/transcribe.ts` (`transcribeAudio`, `listWhisperModels`,
 `downloadWhisperModel`, `cancelTranscription`, `gpuEngineStatus`, `downloadGpuEngine`).
@@ -173,7 +178,8 @@ Numbered, testable.
    ffmpeg stderr tail.
 2. **Output name** = input base + the format's extension, in the input's directory
    (`transcript_output_path`): `txt`→`.txt`, `srt`→`.srt`, `vtt`→`.vtt`, `json`→`.json`. Default format =
-   `txt`.
+   `txt`. An existing file is never written over (`talk-2.txt`):
+   [image conversion](image-conversion.md), rule 4.
 3. **Model required on disk** — `transcribe_audio` checks `models/ggml-<id>.bin` exists; if not →
    `Err("model not downloaded: <id>")` **before** spawning anything. `model_url`/`model_filename`
    return `None` for an unknown id → `Err("unknown model: <id>")`.
@@ -288,7 +294,8 @@ the component — it calls `lib/transcribe.ts`.
 | Silent / speechless audio | `Ok` with empty/near-empty transcript |
 | Download interrupted (offline/cancel) | `.part` discarded; `Err("download failed: …")`; no partial model |
 | Very long file | works (slower); v1 busy state, no per-segment progress |
-| Output file already exists | overwritten (matches convert/audio-edit) |
+| Output file already exists | it stays; the transcript takes the next free number (rule 2) |
+| Dots in the file name (`talk.v2.mp3`) | only the extension changes: `talk.v2.txt` |
 
 ---
 

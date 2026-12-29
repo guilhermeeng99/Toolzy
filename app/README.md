@@ -22,6 +22,7 @@ app/
       lib.rs            #   Tauri builder + command registry
       image_convert.rs  #   image engine: convert_image + resize/naming helpers + tests
       pdf*.rs / qpdf.rs / thumbnail.rs   #   pdfium render · printpdf build/compress · qpdf merge/encrypt
+      output_file.rs    #   saves a result as a new file, never over another one
       ffmpeg.rs         #   shared sidecar plumbing (run_ffmpeg, with_suffix, atempo_chain)
       media.rs / download.rs / audio_edit.rs / video_edit.rs   #   ffmpeg + yt-dlp (cargo-tested)
   scripts/fetch-binaries.mjs

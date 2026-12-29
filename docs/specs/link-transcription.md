@@ -1,7 +1,7 @@
 # Link Transcription Feature Spec
 
 > **Status**: Implemented (local YouTube/link -> organized Markdown transcript)
-> **Last updated**: 2026-07-18
+> **Last updated**: 2026-12-29
 > **Environment**: desktop (native)
 
 Paste a YouTube/media URL, download only the best available audio with the existing `yt-dlp`
@@ -24,8 +24,7 @@ Final output:
 |---|---|---|
 | Markdown `.md` | OS Downloads | source URL, language, timestamped context blocks |
 
-Whisper intermediate output: JSON, written beside the temp audio and deleted after rendering the
-Markdown. JSON is used because it exposes segment offsets and token timings when available.
+Whisper intermediate output: JSON, written to the temp folder and deleted once it is read. JSON is used because it exposes segment offsets and token timings when available.
 
 ## 2. Engine Contract
 
@@ -57,14 +56,14 @@ Flow:
 1. Validate `url` starts with `http://` or `https://`.
 2. `yt-dlp --no-playlist -f ba/bestaudio/best` downloads to a temp dir and streams byte progress
    through `on_download_progress`.
-3. Reuse `transcription::transcribe_path_to_base` with format `jsonFull`, so the existing ffmpeg
+3. Reuse `transcription::transcribe_file` with format `jsonFull`, so the existing ffmpeg
    preprocess, Whisper model checks, VAD, anti-hallucination flags, GPU engine, and Cancel state
    remain shared.
 4. Parse word tokens from Whisper JSON when available; otherwise use segment offsets/text.
 5. Group text into timestamped context blocks. Split on sentence boundaries, pauses over 2.5
    seconds, or long blocks.
-6. Render Markdown to `Downloads/<title> - transcript.md`.
-7. Delete the temporary audio, JSON, and temp directory.
+6. Delete the temporary audio, JSON, and temp directory, also after a failure or a cancel.
+7. Render Markdown to `Downloads/<title> - transcript.md`.
 
 ## 3. Business Rules
 
@@ -75,7 +74,9 @@ Flow:
    when they know it and want to reduce ambiguity.
 5. Transcription always uses the existing anti-hallucination settings from
    [transcription](transcription.md): Silero VAD, greedy temperature 0, no fallback, max-context 0.
-6. The saved file is Markdown only in this version. Raw JSON is an intermediate, not final UX.
+6. The saved file is Markdown only in this version. Raw JSON is an intermediate, not final UX. Dots
+   in the title are kept (`Dr. Smith - transcript.md`), yt-dlp cuts it at 180 characters and replaces
+   what Windows does not allow in a name, and an existing file is never written over: [image conversion](image-conversion.md), rule 4.
 7. Speaker labels, speaker counting, and speaker names are not shown or inferred.
 8. Temporary audio is removed after the command completes; a failed download may leave no final
    transcript.
@@ -90,7 +91,9 @@ Flow:
     (`" ent"` + `"rando"` is one word). Each segment carries `starts_word`, read before the text
     is trimmed; a continuation is concatenated with no separator and never starts a new block.
     Joining every token with a space instead shredded real words into `Obrig ado` / `out ub ro`.
-12. A token whose `offsets.from == offsets.to` is kept, not dropped. Zero duration means Whisper
+12. A rare letter (an emoji, some Chinese) can be split over two tokens, each with half of it. The
+    words of such a phrase come from its own text, where the letter is whole, not from its tokens.
+13. A token whose `offsets.from == offsets.to` is kept, not dropped. Zero duration means Whisper
     could not resolve the timing, not that the token is junk — discarding those silently deleted
     real words and punctuation from the transcript (the `Gu` of `Guilherme`, `" aí"`, `","`).
     Bracketed special tokens (`[_BEG_]`, `[_TT_n]`) are still filtered out by text, not by timing.

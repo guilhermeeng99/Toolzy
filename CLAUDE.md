@@ -40,6 +40,7 @@ app/
       image_convert.rs #   image engine: convert_image + resize/naming helpers + tests
       pdf*.rs          #   pdf (pdfium render) · pdf_build/pdf_compress (printpdf) ·
                        #     pdf_merge/pdf_protect (qpdf) + qpdf.rs runner + thumbnail.rs
+      output_file.rs   #   saves a result as a new file, never over another one
       ffmpeg.rs        #   shared sidecar plumbing (run_ffmpeg, with_suffix, atempo_chain)
       media.rs / download.rs  #   ffmpeg convert + yt-dlp download sidecars (cargo-tested)
       audio_edit.rs / video_edit.rs  #   ffmpeg edits: trim/volume/speed/merge/rotate/compress/… (cargo-tested)

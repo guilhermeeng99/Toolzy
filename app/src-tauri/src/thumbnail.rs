@@ -6,6 +6,7 @@ use base64::Engine;
 use image::{DynamicImage, ImageFormat};
 use pdfium_render::prelude::*;
 
+use crate::image_convert::decode_upright;
 use crate::pdf::bind_pdfium;
 
 /// Render a small preview of an image or a PDF's first page as a PNG **data URL**
@@ -16,12 +17,7 @@ pub fn make_thumbnail(app: tauri::AppHandle, path: String) -> Result<String, Str
     let image = if is_pdf(Path::new(&path)) {
         render_pdf_first_page(&app, &path)?
     } else {
-        image::ImageReader::open(&path)
-            .map_err(|e| format!("open failed: {e}"))?
-            .with_guessed_format()
-            .map_err(|e| format!("read failed: {e}"))?
-            .decode()
-            .map_err(|e| format!("decode failed: {e}"))?
+        decode_upright(Path::new(&path))?
     };
 
     encode_png_data_url(&image.thumbnail(320, 420))

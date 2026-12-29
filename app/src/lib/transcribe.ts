@@ -91,7 +91,7 @@ export function cancelTranscription(): Promise<void> {
 }
 
 /**
- * Transcribe (or translate→English) a file to text beside the input. `language`
+ * Transcribe (or translate→English) a file to a new text file beside the input. `language`
  * omitted ⇒ auto-detect. Faithful by design (VAD + deterministic decoding in Rust).
  * Needs the chosen model already downloaded.
  */

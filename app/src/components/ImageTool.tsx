@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  type ConvertResult,
   IMAGE_EXTENSIONS,
   IMAGE_TARGETS,
   type ImageTarget,
@@ -9,6 +10,7 @@ import {
   convertImage,
 } from "../lib/convert";
 import { formatBytes, sizeDelta } from "../lib/format";
+import { baseName } from "../lib/path";
 import { useBatchQueue } from "../lib/useBatchQueue";
 import { useFileDrop } from "../lib/useFileDrop";
 import { useMultiFile } from "../lib/useMultiFile";
@@ -16,8 +18,6 @@ import { BatchPanel } from "./BatchPanel";
 import { Card, Field, NumberInput, Slider, pill } from "./ui";
 
 const MODES: ResizeMode[] = ["none", "percent", "px"];
-
-type ImageResult = { inBytes: number; outBytes: number };
 
 export function ImageTool() {
   const [target, setTarget] = useState<ImageTarget>("webp");
@@ -39,7 +39,7 @@ export function ImageTool() {
     };
   }
 
-  const { items, running, pending, addPaths, run, remove, clear } = useBatchQueue<ImageResult>(
+  const { items, running, pending, addPaths, run, remove, clear } = useBatchQueue<ConvertResult>(
     IMAGE_EXTENSIONS,
     (item) => {
       const q = QUALITY_TARGETS.has(target) ? quality : undefined;
@@ -111,7 +111,7 @@ export function ImageTool() {
         </Field>
       </Card>
 
-      <BatchPanel<ImageResult>
+      <BatchPanel<ConvertResult>
         items={items}
         running={running}
         pending={pending}
@@ -130,7 +130,9 @@ export function ImageTool() {
               {formatBytes(item.inBytes)} {"->"} {formatBytes(item.outBytes)}{" "}
               <span className="font-semibold text-action-blue">
                 {sizeDelta(item.inBytes, item.outBytes)}
-              </span>
+              </span>{" "}
+              {/* Once done, `path` is the saved file: its name differs when the first was taken. */}
+              saved as {baseName(item.path)}
             </>
           ) : item.status === "error" ? (
             <span className="text-midnight-indigo">{item.error}</span>

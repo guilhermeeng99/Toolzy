@@ -2,6 +2,7 @@ use std::path::Path;
 
 use crate::ffmpeg::run_ffmpeg;
 use crate::image_convert::output_path;
+use crate::output_file::fill_new;
 
 pub const AUDIO_TARGETS: &[&str] = &["mp3", "m4a", "wav"];
 
@@ -14,8 +15,16 @@ fn audio_codec(target: &str) -> Vec<String> {
     }
 }
 
-/// Extract/convert audio from a media file using the bundled ffmpeg sidecar.
-/// `-vn` drops video. Output is written beside the input; returns its path.
+/// `-vn` drops video. `-y` only ever replaces the empty file claimed for the output.
+fn convert_args(path: &str, target: &str, out: &str) -> Vec<String> {
+    let mut args = vec!["-y".into(), "-i".into(), path.into(), "-vn".into()];
+    args.extend(audio_codec(target));
+    args.push(out.into());
+    args
+}
+
+/// Extract/convert audio from a media file into a new file beside it, with the same name
+/// where it is free. Needs the ffmpeg sidecar.
 #[tauri::command]
 pub async fn convert_media(
     app: tauri::AppHandle,
@@ -25,16 +34,9 @@ pub async fn convert_media(
     if !AUDIO_TARGETS.contains(&target.as_str()) {
         return Err(format!("unsupported target: {target}"));
     }
-
-    // Same stem-swap-extension rule as image convert; reuse its tested helper.
-    let out_str = output_path(Path::new(&path), &target).to_string_lossy().to_string();
-
-    let mut args = vec!["-y".to_string(), "-i".to_string(), path.clone(), "-vn".to_string()];
-    args.extend(audio_codec(&target));
-    args.push(out_str.clone());
-
-    run_ffmpeg(&app, args).await?;
-    Ok(out_str)
+    let src = Path::new(&path);
+    let fill = |out: String| run_ffmpeg(&app, convert_args(&path, &target, &out));
+    fill_new(src, &output_path(src, &target), fill).await
 }
 
 #[cfg(test)]

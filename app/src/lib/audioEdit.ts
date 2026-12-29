@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-/** Native audio edits (ffmpeg sidecar). Each writes a file beside the input and
+/** Native audio edits (ffmpeg sidecar). Each writes a new file beside the input and
  *  resolves with its path. See `docs/specs/audio-edit.md`. */
 
 /** Trim to `[start, end]` seconds → `base-trimmed.<ext>`. */

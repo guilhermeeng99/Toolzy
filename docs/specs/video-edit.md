@@ -1,7 +1,7 @@
 # Video Edit Feature Spec
 
 > **Status**: Implemented (shipped)
-> **Last updated**: 2026-05-25
+> **Last updated**: 2026-12-29
 > **Environment**: desktop (native)
 
 Edit the user's own video files with the bundled **native ffmpeg** sidecar, in a dedicated
@@ -18,9 +18,9 @@ sharing). Everything runs on the user's machine — no uploads.
   same codec/resolution/format** (e.g. clips from one camera/source). Re-encode merge for mixed
   inputs is out of scope (V1). The UI states the "same format" requirement.
 - **Add audio = replace** the video's audio with the chosen audio file (`-shortest`), encoded to
-  AAC. Mixing with the original track is out of scope (V1).
-- **Write beside the input** with a suffix (same container/extension); **merge** uses a save
-  dialog (combining many inputs → an explicit destination).
+  AAC (Opus in a WebM, which takes no AAC). Mixing with the original track is out of scope (V1).
+- **Write beside the input** with a suffix (same container/extension), and a number when the name
+  is taken; **merge** uses a save dialog (combining many inputs → an explicit destination).
 - **Compress = re-encode** to **H.264/AAC `.mp4`** at a level (light/balanced/strong; strong also
   caps to 720p). It is a transcode, so it always outputs `.mp4`, written **beside the input** as
   `<base>-compressed.mp4` (no save dialog — clicking Compress starts immediately, like the other
@@ -77,8 +77,8 @@ ffmpeg invocations (all via `run_ffmpeg`, non-zero exit → stderr-tail `Err`):
   copy (cut snaps to the nearest keyframe ≤ start; documented).
 - **Merge**: write a temp concat list (`file '<path>'` per input, single-quotes escaped), then
   `ffmpeg -y -f concat -safe 0 -i <list> -c copy <out>`; the temp list is removed after.
-- **Add audio**: `ffmpeg -y -i <video> -i <audio> -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac
-  -shortest <out>`.
+- **Add audio**: `ffmpeg -y -i <video> -i <audio> -map 0:v:0 -map 1:a:0 -c:v copy
+  -c:a <aac|libopus> -shortest <out>`.
 - **Rotate**: `ffmpeg -y -i <in> -vf <rotate_filter(degrees)> -c:a copy <out>`.
 - **Mirror**: `ffmpeg -y -i <in> -vf <hflip|vflip> -c:a copy <out>`.
 - **Speed**: `ffmpeg -y -i <in> -filter_complex <video_speed_filter> -map [v] -map [a] <out>`.
@@ -95,13 +95,14 @@ UI wrappers: `app/src/lib/videoEdit.ts` (one per command + `VIDEO_EXTENSIONS`).
 
 1. **Output name** = base + suffix + the input's extension, beside the input (`with_suffix`):
    trim `-trimmed`, add-audio `-audio`, rotate `-rotated`, mirror `-mirrored`, speed `-speed`.
-   **Merge** writes to the user-chosen `out` path.
+   An existing file is never written over (`clip-trimmed-2.mp4`):
+   [image conversion](image-conversion.md), rule 4. **Merge** writes to the user-chosen `out` path.
 2. **Trim range** `0 <= start < end` else `Err("invalid trim range")`; copies `end-start`
    seconds from `start` (`-c copy`, lossless).
 3. **Merge** needs `paths.len() >= 2` else `Err("need at least two videos")`. Order = list
    order. Clips must share codec/resolution/format (concat copy); a mismatch surfaces as the
    ffmpeg stderr tail.
-4. **Add audio** replaces the video's audio with the audio file, AAC-encoded, ending at the
+4. **Add audio** replaces the video's audio with the audio file, encoded to AAC (WebM: Opus), ending at the
    shorter stream (`-shortest`). Video is stream-copied (`-c:v copy`).
 5. **Rotate** accepts `90` / `180` / `270` (clockwise) → `transpose=1` / `transpose=1,transpose=1`
    / `transpose=2`; any other value → `Err("unsupported rotation")`.
@@ -166,6 +167,7 @@ input — no save dialog).
 | Speed on a silent video | `Err` (no `[0:a]`); documented "needs an audio track" |
 | Trim `start >= end` | `Err("invalid trim range")` (no spawn) |
 | Unsupported rotate/mirror value | `Err("unsupported …")` (no spawn) |
+| Merge saved under the name of one of its clips | `Err` that asks for another name (no spawn): ffmpeg would empty the clip it still has to read |
 | Merge with < 2 clips | `Err("need at least two videos")` (no spawn) |
 
 ---

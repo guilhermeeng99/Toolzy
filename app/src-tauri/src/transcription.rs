@@ -8,7 +8,8 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use tauri::ipc::Channel;
@@ -18,6 +19,7 @@ use tauri_plugin_shell::ShellExt;
 
 use crate::download::DownloadProgress;
 use crate::ffmpeg::run_ffmpeg;
+use crate::output_file::save_new;
 
 /// Where Whisper ggml models are fetched from (one resolve URL per file).
 const HF_BASE: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main";
@@ -89,11 +91,54 @@ pub struct TranscribeProgress {
     pub percent: f64,
 }
 
-/// Holds the running whisper-cli child so `cancel_transcription` can kill it. Only
-/// one transcription runs at a time (the UI hides the button while busy).
+const LOCK_POISONED: &str = "transcription state lock poisoned";
+
+/// The run that `cancel_transcription` stops: the latest one. The UI hides the button while
+/// busy, but a run goes on after the user leaves its tab, so there can be an older one too.
 #[derive(Default)]
 pub struct TranscribeState {
-    pub(crate) child: Mutex<Option<CommandChild>>,
+    latest: Mutex<Run>,
+}
+
+/// One transcription: its whisper-cli child, which a cancel kills, and whether it was
+/// cancelled, because a run spends a while on the audio before there is a child.
+#[derive(Clone, Default)]
+pub(crate) struct Run {
+    child: Arc<Mutex<Option<CommandChild>>>,
+    cancelled: Arc<AtomicBool>,
+}
+
+impl TranscribeState {
+    pub(crate) fn begin(&self) -> Result<Run, String> {
+        let run = Run::default();
+        *self.latest.lock().map_err(|_| LOCK_POISONED)? = run.clone();
+        Ok(run)
+    }
+
+    fn cancel(&self) -> Result<(), String> {
+        let run = self.latest.lock().map_err(|_| LOCK_POISONED)?.clone();
+        run.cancel()
+    }
+}
+
+impl Run {
+    fn go_on(&self) -> Result<(), String> {
+        if self.cancelled.load(Ordering::SeqCst) {
+            return Err("transcription cancelled".into());
+        }
+        Ok(())
+    }
+
+    fn hold(&self, child: Option<CommandChild>) -> Result<(), String> {
+        *self.child.lock().map_err(|_| LOCK_POISONED)? = child;
+        Ok(())
+    }
+
+    fn cancel(&self) -> Result<(), String> {
+        self.cancelled.store(true, Ordering::SeqCst);
+        let child = self.child.lock().map_err(|_| LOCK_POISONED)?.take();
+        child.map_or(Ok(()), |child| child.kill().map_err(|e| e.to_string()))
+    }
 }
 
 /// Whether an NVIDIA GPU is present and whether the optional GPU engine is installed.
@@ -136,8 +181,8 @@ fn transcript_output_path(src: &Path, format: &str) -> Option<PathBuf> {
 }
 
 /// Build the whisper-cli args. Always emits the fixed anti-hallucination flags (VAD,
-/// greedy, no-fallback, no previous-text context); `-of` is the input's base path so
-/// output lands beside the input. Pure → unit-tested.
+/// greedy, no-fallback, no previous-text context); `-of` is the output path without its
+/// extension, which whisper-cli adds. Pure → unit-tested.
 #[allow(clippy::too_many_arguments)]
 fn whisper_args(
     wav: &Path,
@@ -307,7 +352,7 @@ async fn run_whisper(
     app: &AppHandle,
     args: Vec<String>,
     on_progress: &Channel<TranscribeProgress>,
-    child_slot: &Mutex<Option<CommandChild>>,
+    run: &Run,
 ) -> Result<String, String> {
     let (mut rx, child) = app
         .shell()
@@ -317,9 +362,10 @@ async fn run_whisper(
         .spawn()
         .map_err(|e| e.to_string())?;
     // so cancel_transcription can kill it
-    *child_slot
-        .lock()
-        .map_err(|_| "transcription state lock poisoned".to_string())? = Some(child);
+    run.hold(Some(child))?;
+    if run.go_on().is_err() {
+        run.cancel()?; // asked for while the child was starting
+    }
 
     let mut log = String::new();
     let mut error_tail = String::new();
@@ -576,8 +622,9 @@ async fn recognize(
     app: &AppHandle,
     args: Vec<String>,
     on_progress: &Channel<TranscribeProgress>,
-    child_slot: &Mutex<Option<CommandChild>>,
+    run: &Run,
 ) -> Result<String, String> {
+    run.go_on()?;
     let gpu = gpu_exe(app)?;
     let recognized = if gpu.exists() {
         let gpu_args = args.clone();
@@ -585,11 +632,10 @@ async fn recognize(
             .await
             .map_err(|e| e.to_string())?
     } else {
-        run_whisper(app, args, on_progress, child_slot).await
+        run_whisper(app, args, on_progress, run).await
     };
-    *child_slot
-        .lock()
-        .map_err(|_| "transcription state lock poisoned".to_string())? = None;
+    run.hold(None)?;
+    run.go_on()?; // the GPU engine cannot be stopped, but its result is not wanted
     recognized
 }
 
@@ -619,55 +665,46 @@ pub async fn download_gpu_engine(
     Ok(())
 }
 
-/// Read the transcript written beside the input and resolve the language label:
-/// the forced language, else whisper's auto-detected code, else "auto".
-fn build_result(out: &Path, forced_language: Option<String>, stderr: &str) -> TranscribeResult {
-    let text = std::fs::read_to_string(out).unwrap_or_default();
-    let language = forced_language
-        .unwrap_or_else(|| detected_language(stderr).unwrap_or_else(|| "auto".into()));
-    TranscribeResult {
-        text,
-        output_path: out.to_string_lossy().into_owned(),
-        language,
+/// What Whisper heard: the file it wrote, in the requested format, and the language.
+pub(crate) struct Transcript {
+    bytes: Vec<u8>,
+    pub language: String,
+}
+
+impl Transcript {
+    /// The transcript as text. A token cut in the middle of a letter must not lose the rest.
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.bytes).into_owned()
     }
 }
 
-/// Transcribe (or translate→English) a media file to text beside the input. Faithful
-/// by design — see the module docs. Needs the ffmpeg + whisper-cli sidecars and the
-/// chosen model already downloaded.
+/// Transcribe (or translate→English) a media file. Faithful by design — see the module
+/// docs. Whisper writes into the temp folder, so nothing of the user's is touched until
+/// there is a transcript to save. Needs the ffmpeg + whisper-cli sidecars and the chosen
+/// model already downloaded.
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn transcribe_path_to_base(
-    app: AppHandle,
-    path: String,
-    out_base: PathBuf,
-    model: String,
+pub(crate) async fn transcribe_file(
+    app: &AppHandle,
+    path: &str,
+    model: &str,
     language: Option<String>,
-    task: Option<String>,
-    format: Option<String>,
+    task: &str,
+    format: &str,
     on_progress: Channel<TranscribeProgress>,
-    child_slot: &Mutex<Option<CommandChild>>,
-) -> Result<TranscribeResult, String> {
-    let task = task.unwrap_or_else(|| "transcribe".into());
-    let format = format.unwrap_or_else(|| "txt".into());
+    run: &Run,
+) -> Result<Transcript, String> {
     if task != "transcribe" && task != "translate" {
         return Err(format!("unknown task: {task}"));
     }
-    let src = Path::new(&path);
-    let out = format_ext(&format)
-        .map(|ext| out_base.with_extension(ext))
-        .ok_or_else(|| format!("unknown format: {format}"))?;
-    let model_path = require_model(&app, &model)?;
-    let vad_path = models_dir(&app)?.join(VAD_FILENAME);
+    let ext = format_ext(format).ok_or_else(|| format!("unknown format: {format}"))?;
+    let model_path = require_model(app, model)?;
+    let vad_path = models_dir(app)?.join(VAD_FILENAME);
     if !vad_path.exists() {
         return Err("model not downloaded: silero VAD".into());
     }
 
-    let wav = temp_wav_path(src);
-    if let Err(e) = preprocess_to_wav(&app, &path, &wav).await {
-        let _ = std::fs::remove_file(&wav);
-        return Err(e);
-    }
-
+    let wav = temp_wav_path(Path::new(path));
+    let written = wav.with_extension(ext);
     // Use all available cores — the large-v3 encoder is CPU-bound and whisper-cli
     // otherwise defaults to only 4 threads.
     let threads = std::thread::available_parallelism()
@@ -677,19 +714,31 @@ pub(crate) async fn transcribe_path_to_base(
         &wav,
         &model_path,
         &vad_path,
-        &out_base,
+        &wav.with_extension(""),
         language.as_deref(),
-        &task,
-        &format,
+        task,
+        format,
         threads,
     );
-    let recognized = recognize(&app, args, &on_progress, child_slot).await;
-    let _ = std::fs::remove_file(&wav); // always clean up the temp WAV (success or error)
-    let stderr = recognized?;
-    Ok(build_result(&out, language, &stderr))
+    let log = match preprocess_to_wav(app, path, &wav).await {
+        Ok(()) => recognize(app, args, &on_progress, run).await,
+        Err(e) => Err(e),
+    };
+    let bytes = std::fs::read(&written);
+    // Always clean up the temp files (success or error).
+    let _ = std::fs::remove_file(&wav);
+    let _ = std::fs::remove_file(&written);
+
+    let log = log?;
+    Ok(Transcript {
+        bytes: bytes.map_err(|e| format!("transcription failed. no transcript: {e}"))?,
+        language: language
+            .or_else(|| detected_language(&log))
+            .unwrap_or_else(|| "auto".into()),
+    })
 }
 
-/// Transcribe (or translate->English) a media file to text beside the input.
+/// Transcribe (or translate->English) a media file to a new text file beside the input.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn transcribe_audio(
@@ -702,41 +751,52 @@ pub async fn transcribe_audio(
     on_progress: Channel<TranscribeProgress>,
     state: State<'_, TranscribeState>,
 ) -> Result<TranscribeResult, String> {
-    let selected_format = format.as_deref().unwrap_or("txt");
-    let out_base = transcript_output_path(Path::new(&path), selected_format)
-        .map(|p| p.with_extension(""))
-        .unwrap_or_else(|| Path::new(&path).with_extension(""));
-    transcribe_path_to_base(
-        app,
-        path,
-        out_base,
-        model,
+    let run = state.begin()?;
+    let task = task.as_deref().unwrap_or("transcribe");
+    let format = format.as_deref().unwrap_or("txt");
+    let wanted = transcript_output_path(Path::new(&path), format)
+        .ok_or_else(|| format!("unknown format: {format}"))?;
+    let transcript = transcribe_file(
+        &app,
+        &path,
+        &model,
         language,
         task,
         format,
         on_progress,
-        &state.child,
+        &run,
     )
-    .await
+    .await?;
+    let out = save_new(&wanted, &transcript.bytes)?;
+    Ok(TranscribeResult {
+        text: transcript.text(),
+        output_path: out.to_string_lossy().into_owned(),
+        language: transcript.language,
+    })
 }
 
 /// Kill the in-flight transcription, if any (the UI Cancel button). No-op when idle.
 #[tauri::command]
 pub fn cancel_transcription(state: State<'_, TranscribeState>) -> Result<(), String> {
-    let child = state
-        .child
-        .lock()
-        .map_err(|_| "transcription state lock poisoned".to_string())?
-        .take();
-    if let Some(child) = child {
-        child.kill().map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    state.cancel()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Regression: a cancel while the audio was still being prepared stopped nothing.
+    #[test]
+    fn a_cancel_stops_the_latest_run_and_no_other() {
+        let state = TranscribeState::default();
+        let left_behind = state.begin().unwrap();
+        let run = state.begin().unwrap();
+        state.cancel().unwrap();
+        assert!(run.go_on().is_err());
+        assert!(left_behind.go_on().is_ok());
+        assert!(state.begin().unwrap().go_on().is_ok());
+        assert!(run.go_on().is_err());
+    }
 
     #[test]
     fn model_url_known_builds_hf_resolve_url() {
@@ -776,6 +836,11 @@ mod tests {
         assert_eq!(
             transcript_output_path(Path::new("/a/clip.mp3"), "json").unwrap(),
             PathBuf::from("/a/clip.json")
+        );
+        // Regression: the text of "talk.v2.mp3" was looked for in "talk.txt".
+        assert_eq!(
+            transcript_output_path(Path::new("/a/talk.v2.mp3"), "txt").unwrap(),
+            PathBuf::from("/a/talk.v2.txt")
         );
     }
 

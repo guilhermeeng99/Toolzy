@@ -1,7 +1,7 @@
 # Audio Edit Feature Spec
 
 > **Status**: Implemented (shipped)
-> **Last updated**: 2026-05-22
+> **Last updated**: 2026-12-29
 > **Environment**: desktop (native)
 
 Edit the user's own audio (or the audio of a media file) with the bundled **native ffmpeg**
@@ -15,7 +15,8 @@ downloader (fetches from a link) and from video editing (the Video tab).
 - **One file per edit** — trim/volume/speed each take a single picked file (params are
   per-file). Batch stays the Convert mode's job.
 - **Write beside the input** — `base-trimmed.ext` / `base-volume.ext` / `base-speed.ext`,
-  same container/extension as the source. No save dialog (matches Convert).
+  same container/extension as the source, with a number when the name is taken. No save dialog
+  (matches Convert).
 - **Trim = keep a range** `[start, end]`. Cut-out-the-middle is out of scope (V1).
 
 ---
@@ -34,7 +35,7 @@ Engine: the bundled **ffmpeg** sidecar (`app.shell().sidecar("ffmpeg")`) for eve
 ## 2. Engine Contract (Rust commands)
 
 ```rust
-// audio_edit.rs — each writes `base-<suffix>.<ext>` beside the input, returns its path.
+// audio_edit.rs — each writes a new `base-<suffix>.<ext>` beside the input, returns its path.
 #[tauri::command]
 async fn trim_audio(app: AppHandle, path: String, start: f64, end: f64) -> Result<String, String>;
 #[tauri::command]
@@ -66,7 +67,8 @@ and `app/src/lib/media.ts` (`probeDuration`, `AUDIO_EXTENSIONS`).
 Numbered, testable.
 
 1. **Output name** = input base + suffix + the **input's** extension, in the input's directory
-   (`with_suffix`): trim → `-trimmed`, volume → `-volume`, speed → `-speed`.
+   (`with_suffix`): trim → `-trimmed`, volume → `-volume`, speed → `-speed`. An existing file is
+   never written over (`song-trimmed-2.mp3`): [image conversion](image-conversion.md), rule 4.
 2. **Trim range** must satisfy `0 <= start < end`; otherwise `Err("invalid trim range")` before
    spawning. `-ss`/`-to` are placed after `-i` for an accurate cut.
 3. **Volume** is a percentage: `0` mutes, `100` is unchanged, up to `400`. Out of `0..=400` →
