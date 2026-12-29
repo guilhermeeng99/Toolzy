@@ -2,7 +2,7 @@
 // screens, which is why scrolling back plays the whole page in reverse for free.
 
 /** Scroll length of the film, in screens. The stage unpins after it. */
-export const FILM_END = 12.9;
+export const FILM_END = 13.1;
 
 export const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -26,17 +26,26 @@ interface Scene {
   window: readonly [number, number, number, number];
   /** Where the scene reads best: used for links, keyboard focus and the still layout. */
   rest: number;
+  /** The same with the text above or below the drawing, if that differs. */
+  restStacked?: number;
 }
 
 export const SCENES: Record<SceneId, Scene> = {
   hero: { window: [-2, -1, 0.1, 0.32], rest: 0 },
   image: { window: [1.1, 1.32, 2.4, 2.6], rest: 2.2 },
   pdf: { window: [3.22, 3.44, 5.42, 5.62], rest: 5.3 },
-  media: { window: [6.4, 6.6, 7.8, 8], rest: 7.3 },
-  text: { window: [8.3, 8.52, 9.4, 9.56], rest: 9.3 },
-  private: { window: [10.1, 10.3, 11.6, 11.78], rest: 11.15 },
-  download: { window: [12.45, 12.67, 98, 99], rest: FILM_END },
+  // A phone shows little more than one frame of the film, so it rests while a cake is still whole.
+  media: { window: [6.4, 6.6, 8, 8.2], rest: 7.5, restStacked: 7.33 },
+  text: { window: [8.5, 8.72, 9.6, 9.76], rest: 9.5 },
+  private: { window: [10.3, 10.5, 11.8, 11.98], rest: 11.35 },
+  download: { window: [12.65, 12.87, 98, 99], rest: FILM_END },
 };
+
+/** Where a scene rests, in a window with its text beside the drawing or `stacked` with it. */
+export function restOf(id: SceneId, stacked: boolean): number {
+  const { rest, restStacked = rest } = SCENES[id];
+  return stacked ? restStacked : rest;
+}
 
 /** Opacity of a scene's caption at `s`. */
 export function captionOpacity(id: SceneId, s: number): number {
@@ -61,10 +70,10 @@ const MOVES: readonly (readonly [number, number])[] = [
   [0.06, 1.3],
   [2.45, 3.5],
   [5.5, 6.7],
-  [6.92, 7.72],
-  [7.85, 9],
-  [9.45, 10.35],
-  [11.65, 12.6],
+  [7.12, 7.92],
+  [8.05, 9.2],
+  [9.65, 10.55],
+  [11.85, 12.8],
 ];
 /** A moment as a share of the move from picture `p` to the next one. */
 const during = (p: number, s: number) => (s - MOVES[p][0]) / (MOVES[p][1] - MOVES[p][0]);
@@ -99,12 +108,12 @@ export const whenPulled = (pulled: number) =>
 /** When the pile is where it should be, as a share of that same move. */
 export const WHEN_LIFTED = during(2, LIFTED);
 /** How much of the video has become sound, 0 to 1 from left to right. */
-export const soundAt = (s: number) => clamp01((s - 7.02) / 0.64);
+export const soundAt = (s: number) => clamp01((s - 7.22) / 0.64);
 /** How much of the speech has been written down, 0 to 1. */
-export const writtenAt = (s: number) => (s - 8.25) / 0.8;
+export const writtenAt = (s: number) => (s - 8.45) / 0.8;
 /** How much of it is gone again: a little ahead of its tiles, so none flies over a word. */
-export const filedAt = (s: number) => (s - 9.43) / 0.36;
+export const filedAt = (s: number) => (s - 9.63) / 0.36;
 /** The new file dropping into the folder, 0 to 1. */
-export const droppedAt = (s: number) => clamp01((s - 10.38) / 0.32);
+export const droppedAt = (s: number) => clamp01((s - 10.58) / 0.32);
 /** The tools clicking back into place beside the download button, 0 to 1. */
-export const setAt = (s: number) => clamp01((s - 12.32) / 0.55);
+export const setAt = (s: number) => clamp01((s - 12.52) / 0.55);

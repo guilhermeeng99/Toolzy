@@ -6,6 +6,7 @@ import {
   type Place,
   fitCanvas,
   isPrinting,
+  noteRest,
   penFor,
   readBox,
   readEnd,
@@ -15,7 +16,7 @@ import {
 } from "./page.ts";
 import { buildScenery } from "./scenery.ts";
 import type { Moment } from "./tiles.ts";
-import { SCENES, type SceneId } from "./timeline.ts";
+import type { SceneId } from "./timeline.ts";
 import type { Transcript } from "./transcript.ts";
 
 interface Still {
@@ -78,8 +79,8 @@ export class Stills {
     this.transcript.render(2, -1);
     this.names.measure();
     for (const { el, canvas, pen } of this.stills) {
-      const { rest } = SCENES[sceneId(el)];
       const scenery = buildScenery(readBox(el, this.transcript, sceneEl("text")));
+      const rest = noteRest(el, scenery.stacked);
       fitCanvas(canvas, pen.ctx, el);
       drawTiles(pen, scenery, stillAt(rest));
       this.names.render(scenery, rest, el);

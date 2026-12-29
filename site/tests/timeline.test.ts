@@ -9,6 +9,7 @@ import {
   captionOpacity,
   filedAt,
   poseAt,
+  restOf,
   snap,
   writtenAt,
 } from "../src/story/timeline.ts";
@@ -17,7 +18,9 @@ const ids = Object.keys(SCENES) as SceneId[];
 const steps = Array.from({ length: Math.round(FILM_END * 100) + 1 }, (_, i) => i / 100);
 
 test("every scene shows its caption in full where it rests", () => {
-  for (const id of ids) assert.equal(captionOpacity(id, SCENES[id].rest), 1, id);
+  for (const id of ids) {
+    for (const stacked of [false, true]) assert.equal(captionOpacity(id, restOf(id, stacked)), 1);
+  }
 });
 
 test("two captions never share the screen", () => {

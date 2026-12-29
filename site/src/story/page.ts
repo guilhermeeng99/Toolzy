@@ -2,7 +2,7 @@
 import type { Pen } from "./draw.ts";
 import type { Box, Rooms } from "./scenery.ts";
 import type { Area } from "./tiles.ts";
-import type { SceneId } from "./timeline.ts";
+import { type SceneId, restOf } from "./timeline.ts";
 import type { Transcript } from "./transcript.ts";
 
 /** Air kept between a caption and the edge of the screen when deciding whether it fits. */
@@ -29,6 +29,13 @@ export const sceneId = (el: HTMLElement) => el.dataset.scene as SceneId;
 /** Printing lays the page out for paper for a moment: nothing about the story may follow it there. */
 export const isPrinting = () => matchMedia("print").matches;
 const headerHeight = () => find(".site-header").offsetHeight;
+
+/** Where a scene rests in this window, noted in its `data-rest` too. */
+export function noteRest(el: HTMLElement, stacked: boolean): number {
+  const rest = restOf(sceneId(el), stacked);
+  el.dataset.rest = String(rest);
+  return rest;
+}
 
 /** Where the end of the story sits, in px from the top, if it has scrolled above `line`. */
 export function readEnd(line: number): number | undefined {

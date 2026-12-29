@@ -70,22 +70,23 @@ const pileAfter: Place = (name, { pages }, s) => {
 
 /** The two names of the video meet where the film turns into sound. */
 const sweep = ({ width }: Scenery, s: number) => soundAt(s) * width;
-const video: Place = (name, scenery, s) => {
-  name.x = Math.max(scenery.gutter, sweep(scenery, s) + APART);
+const video: Place = (name, scenery, s, other) => {
+  // The first bars push it aside, so their own name fits even where the window is narrow.
+  const room = (other("audio").w + APART) * ramp(soundAt(s), 0, 0.1);
+  name.x = Math.max(scenery.gutter + room, sweep(scenery, s) + APART);
   name.y = scenery.strip.bottom + UNDER;
-  name.shown = during(s, 6.5, 6.65, 7.8, 7.9) * Number(name.x + name.w < scenery.width);
+  name.shown = during(s, 6.5, 6.65, 8, 8.1) * Number(name.x + name.w < scenery.width);
 };
 const audio: Place = (name, scenery, s) => {
   name.x = scenery.gutter;
   name.y = scenery.strip.bottom + UNDER;
-  const end = name.x + name.w;
-  name.shown = ramp(sweep(scenery, s), end - APART, end + APART * 2) * (1 - ramp(s, 7.8, 7.95));
+  name.shown = ramp(soundAt(s), 0.1, 0.17) * (1 - ramp(s, 8, 8.15));
 };
 
 const text: Place = (name, { firstWord: { y }, gutter }, s) => {
   name.x = gutter;
   name.y = y - UNDER - name.h;
-  name.shown = during(s, 8.22, 8.38, 9.4, 9.5);
+  name.shown = during(s, 8.42, 8.58, 9.6, 9.7);
 };
 
 /** Each file's name stands over it, on the screen of the computer. */
@@ -100,8 +101,8 @@ const file =
     const [start, end] = [left + SCREEN.left * cell, left + SCREEN.right * cell];
     name.x = clamp(between + apart, start + name.w / 2 + 4, end - name.w / 2 - 4);
     name.y = top + FILES.top * cell - OVER / 2 - name.h;
-    const from = index === 0 ? 10.2 : 10.64;
-    name.shown = during(s, from, from + 0.14, 11.55, 11.65);
+    const from = index === 0 ? 10.4 : 10.84;
+    name.shown = during(s, from, from + 0.14, 11.75, 11.85);
   };
 
 const PLACES: Record<string, Place> = {

@@ -7,6 +7,7 @@ import {
   find,
   fitCanvas,
   isPrinting,
+  noteRest,
   penFor,
   readBox,
   readEnd,
@@ -23,6 +24,7 @@ import {
   captionOpacity,
   clamp01,
   filedAt,
+  restOf,
   writtenAt,
 } from "./timeline.ts";
 import type { Transcript } from "./transcript.ts";
@@ -77,7 +79,9 @@ export class Film {
   private measure(): Scenery {
     fitCanvas(this.canvas, this.pen.ctx, this.stage);
     this.names.measure();
-    return buildScenery(readBox(this.stage, this.transcript, this.stage));
+    const scenery = buildScenery(readBox(this.stage, this.transcript, this.stage));
+    for (const el of this.scenes) noteRest(el, scenery.stacked);
+    return scenery;
   }
 
   private goal(): number {
@@ -165,7 +169,7 @@ export class Film {
   }
 
   goTo(id: SceneId, behavior: ScrollBehavior = "instant"): void {
-    this.scrollToScreen(SCENES[id].rest, behavior);
+    this.scrollToScreen(restOf(id, this.scenery.stacked), behavior);
     // A jump lands on the finished scene instead of racing through the ones in between.
     if (behavior === "instant") this.moment.s = this.goal();
   }

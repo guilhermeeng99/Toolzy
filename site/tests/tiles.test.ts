@@ -8,7 +8,7 @@ import { PICTURES } from "../src/story/timeline.ts";
 import { SIZES, at, boxFor } from "./window.ts";
 
 /** A moment at which each picture is standing still. */
-const STILL = [0, 2.2, 3.7, 6.8, 7.78, 9.3, 11.15, 12.9];
+const STILL = [0, 2.2, 3.7, 6.9, 7.98, 9.5, 11.35, 13.1];
 const sceneries = SIZES.map(([w, h]) => buildScenery(boxFor(w, h)));
 
 /** Leftmost, topmost, rightmost and lowest tile edge of a picture. */

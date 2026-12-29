@@ -222,7 +222,7 @@
     }
 
     .motion #film {
-      height: calc((var(--film-end, 12.9) + 1) * 100svh);
+      height: calc((var(--film-end, 13.1) + 1) * 100svh);
     }
     .motion #stage {
       position: sticky;

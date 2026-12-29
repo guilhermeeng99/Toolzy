@@ -54,8 +54,10 @@ readable order.
    behind it appears in a single frame.
 7. **Text and drawing never share a spot** where a scene rests: each picture gets the part of the
    window its caption leaves free. A caption comes in once the tiles have passed its place.
-   Every finished picture rests: the computer for at least 0.8 screens, the smaller photo and the
-   four loose pages for about 0.4.
+   Every finished picture rests: the computer for at least 0.8 screens, the smaller photo, the
+   four loose pages and the whole film for about 0.4. Stacked, where little more than one frame of
+   the film fits, its scene rests a little earlier, while one cake is still whole beside the first
+   sound bars.
 8. **Flat.** No glow, blur, gradient, glass or drop shadow.
 9. **Facts only.** Every claim must be true in the feature specs and in the latest release. Only
    Windows builds are published, so the page offers only Windows. File names, sizes and the

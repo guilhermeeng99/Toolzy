@@ -32,6 +32,7 @@ export interface Scenery {
   width: number;
   height: number;
   gutter: number;
+  stacked: boolean;
   /** In the order of PICTURES in timeline.ts. */
   pictures: readonly Picture[];
   photo: Photo;
@@ -84,7 +85,7 @@ export function freeArea(box: Box, scene: keyof Rooms, below = 0): Area {
 }
 
 export function buildScenery(box: Box): Scenery {
-  const { width, height, gutter } = box;
+  const { width, height, gutter, stacked } = box;
   const photo = new Photo(freeArea(box, "image", NAME_ROOM), NAME_ABOVE);
   const { x, y, w, h } = photo.after;
   const from = { x: x + w / 2, y: y + h / 2 };
@@ -102,6 +103,7 @@ export function buildScenery(box: Box): Scenery {
     width,
     height,
     gutter,
+    stacked,
     pictures,
     photo,
     pages,

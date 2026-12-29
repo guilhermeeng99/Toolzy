@@ -6,9 +6,9 @@ import { type Pen, drawTiles } from "../src/story/draw.ts";
 import { COMPUTER_CELLS, SCREEN } from "../src/story/pictures/computer.ts";
 import { KNIFE_CELLS } from "../src/story/pictures/knife.ts";
 import { isFront } from "../src/story/pictures/pages.ts";
-import { STRIP } from "../src/story/pictures/strip.ts";
+import { STRIP, STRIP_CELLS } from "../src/story/pictures/strip.ts";
 import { type Scenery, buildScenery } from "../src/story/scenery.ts";
-import { TILES, newTile } from "../src/story/tiles.ts";
+import { TILES, newTile, range, smooth, turn } from "../src/story/tiles.ts";
 import {
   FILM_END,
   PICTURES,
@@ -19,7 +19,9 @@ import {
   liftedAt,
   mergedAt,
   poseAt,
+  pulledAt,
   resizedAt,
+  restOf,
 } from "../src/story/timeline.ts";
 import { SIZES, at, boxFor } from "./window.ts";
 
@@ -119,6 +121,41 @@ test("the smaller photo and the four pages each hold still long enough to be rea
   const laidOut = (s: number) =>
     poseAt(s) === poseOf("pages") && dealtAt(s) === 1 && mergedAt(s) === 0;
   assert.ok(screens(laidOut) >= 0.35, `pages ${screens(laidOut)}`);
+});
+
+test("the film holds still before it turns into sound", () => {
+  const whole = (s: number) => poseAt(s) === poseOf("strip") && pulledAt(s) === 1;
+  assert.ok(screens(whole) >= 0.4, `${screens(whole)}`);
+});
+
+/** Whether a slot of the film shows the cake of its second frame. */
+function isSecondCake(slot: number): boolean {
+  const period = STRIP.cols / 4;
+  const inFrame = STRIP_CELLS[slot].c - period;
+  return inFrame >= 2 && inFrame <= 15;
+}
+
+test("on a phone the film rests with a whole cake beside the first of the sound", () => {
+  const tile = newTile();
+  for (const [w, h] of SIZES) {
+    const scenery = buildScenery(boxFor(w, h));
+    if (!scenery.stacked) continue;
+    const { strip, dance } = scenery;
+    const p = poseOf("strip");
+    const rest = restOf("media", true);
+    const { order, span } = dance.moves[p];
+    strip.prepare(at(rest));
+    const gone = (slot: number) =>
+      smooth(turn(poseAt(rest) - p, order[dance.tileIn[p][slot]], span));
+    for (const slot of range(TILES).filter(isSecondCake)) {
+      strip.place(slot, tile);
+      const where = `${w}x${h}: column ${STRIP_CELLS[slot].c}`;
+      assert.ok(tile.x > 0 && tile.x < w, `${where} is off the screen`);
+      assert.ok(gone(slot) < 0.25, `${where} has left`);
+    }
+    const sound = range(TILES).filter((slot) => gone(slot) === 1).length;
+    assert.ok(sound > TILES * 0.05, `${w}x${h}: ${sound} tiles of sound`);
+  }
 });
 
 test("the PDF leaves as film from behind its page, without a loose tile", () => {
