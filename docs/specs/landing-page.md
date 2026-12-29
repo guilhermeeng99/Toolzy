@@ -79,8 +79,10 @@ readable order.
   position asks for at once: nothing is drawn while the stage is away, so it must not replay.
 - Large browser text (200%): file names and captions keep inside the window, and when a caption
   no longer fits beside its drawing the still layout takes over, with room kept for each drawing.
-- Printing gives the plain stacked text with the still knife, whatever the layout on screen, and
-  leaves the reader where they were.
+- Printing gives the plain stacked text with the still knife, whatever the layout on screen. The
+  shorter page moves the reader up, so their place is noted before and restored right after.
+- A phone that hides its address bar shows a strip of page below the stage. It is the same white, and
+  no tile ever crosses the lower edge of the stage, so nothing looks cut off.
 - Names that change in the drawing ("becomes IMG_2041.jpg") say so to a screen reader too.
 - Windows contrast themes: the tiles take the theme's own colours, the transcript is only painted
   during its scene, and each word covers its own tiles.
@@ -102,8 +104,9 @@ change.
 
 - [x] `pnpm test`: captions show in full at rest and never overlap; every picture uses all the
       tiles and stays on the screen; no tile is lost between two pictures; the finished pictures
-      rest; the film leaves its page in order; the corkscrew stands clear of the blade; the page
-      mentions replaced photos
+      rest; the lock comes out bit by bit; the film leaves its page in order; a phone rests on a
+      whole cake; no tile crosses the lower edge of a phone's stage; the corkscrew stands clear of
+      the blade; printing keeps the reader's place; the page mentions replaced photos
 - [x] The page looks right at 1920x1080, 1440x900, 1024x768, 768x1024, 844x390, 390x844 and 360x740
 - [x] Reduced motion, no JavaScript, contrast themes, 200% browser text and paper show all the text
 

@@ -2,7 +2,7 @@
 // suiting it: the pinned film, or one still screen per scene. See docs/specs/landing-page.md.
 import { Film } from "./film.ts";
 import { Names } from "./names.ts";
-import { captionsFit, find, isPrinting, restoreEnd } from "./page.ts";
+import { captionsFit, find, isPrinting, keepPlaceInPrint, restoreEnd } from "./page.ts";
 import { Stills } from "./stills.ts";
 import { Transcript } from "./transcript.ts";
 
@@ -51,6 +51,9 @@ export function startStory(): void {
 
   onResize();
   window.addEventListener("resize", onResize);
+  keepPlaceInPrint(() => {
+    if (running instanceof Film) running.catchUp();
+  });
   // Late fonts change every measure, including whether the captions fit.
   document.fonts.ready.then(() => {
     if (running instanceof Film !== (mayMove && captionsFit(screenHeight()))) choose();

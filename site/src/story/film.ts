@@ -114,7 +114,7 @@ export class Film {
   }
 
   /** While the stage is away nothing is drawn, so it comes back as it should be, not as it was. */
-  private catchUp(): void {
+  catchUp(): void {
     this.moment.s = this.goal();
     this.render();
   }

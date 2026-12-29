@@ -29,7 +29,7 @@ pnpm draw      # only when a drawing changes: rewrites the still SVGs in public/
 | [`src/story/film.ts`](src/story/film.ts) | The pinned, moving version: scroll, captions, links |
 | [`src/story/stills.ts`](src/story/stills.ts) | The still version, one screen per scene |
 | [`src/story/story.ts`](src/story/story.ts) | Picks between the two |
-| [`tests/`](tests/) | The clock, the pictures, and the passages between them that must stay in order |
+| [`tests/`](tests/) | The clock, the pictures, the passages between them that must stay in order, and printing |
 
 `public/app-*.webp` are screenshots of the app's real interface with example files.
 

@@ -49,6 +49,31 @@ export function restoreEnd(end: number): void {
   window.scrollBy({ top: bottom - end, behavior: "instant" });
 }
 
+type Reader = Pick<Window, "scrollY" | "scrollTo" | "requestAnimationFrame"> &
+  Pick<EventTarget, "addEventListener">;
+
+/**
+ * Puts the reader back after printing. Paper needs a much shorter page than the story, so the
+ * browser moves them up, and leaves them there. `onBack` runs once they are in their place again.
+ */
+export function keepPlaceInPrint(onBack: () => void, page: Reader = window): void {
+  let top: number | undefined;
+  page.addEventListener("beforeprint", () => {
+    // Printing again before the last time was put right: that place is still the reader's.
+    top ??= page.scrollY;
+  });
+  const goBack = () => {
+    if (top === undefined) return;
+    page.scrollTo({ top, behavior: "instant" });
+    top = undefined;
+    onBack();
+  };
+  // By the second frame the screen's own layout is back, and so is the room to scroll.
+  page.addEventListener("afterprint", () => {
+    page.requestAnimationFrame(() => page.requestAnimationFrame(goBack));
+  });
+}
+
 /** The tile colours, in the order of the tone numbers in tiles.ts. */
 const TONES = ["ink", "deep", "blue", "sky", "haze", "paper"];
 /** Windows contrast themes choose the page's background, so the tiles take their colours too. */
