@@ -239,10 +239,10 @@ test("the corkscrew stands clear of the blade", () => {
   }
 });
 
-test("the page says plainly when a photo is replaced, and promises no second file", () => {
+test("the page says plainly what a photo is called when its name is taken", () => {
   const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  assert.match(text, /such as a JPG made into a smaller JPG, the new one takes the place of/);
-  assert.doesNotMatch(text, /original (stays|is kept|is never)|never (touched|changed|replaced)/i);
+  assert.match(text, /Save photo\.jpg as a smaller JPG and you find photo-2\.jpg beside it/);
+  assert.doesNotMatch(text, /takes the place of the original|never (touched|changed|replaced)/i);
 });
 
 test("names that change say so to a screen reader, and no text has a long dash", () => {

@@ -62,10 +62,11 @@ readable order.
 9. **Facts only.** Every claim must be true in the feature specs and in the latest release. Only
    Windows builds are published, so the page offers only Windows. File names, sizes and the
    transcript are examples, not results or testimonials.
-10. **Replaced photos are mentioned.** The app writes a converted image beside its source under the
-    same name ([image-conversion.md](image-conversion.md)), so saving a photo in the format it already has
-    replaces the original. The page says so among its facts and never promises a second file in
-    every case.
+10. **Taken names are explained.** The app writes a converted image beside its source under the same
+    name and never over a file that is already there ([image-conversion.md](image-conversion.md)), so
+    `photo.jpg` saved as a smaller JPG becomes `photo-2.jpg`. The page says so among its facts. The other
+    tools that name their own output do the same, but a download or a save dialog does not number, so
+    the page keeps to photos.
 11. **Fonts are self-hosted**, so opening the page contacts no third party.
 
 ## 3. Edge cases
@@ -96,9 +97,9 @@ The pictures are drawn in code, in [`site/src/story/pictures/`](../../site/src/s
 same tiles. Run it when the knife, a tile colour or a mosaic changes, and refresh
 `public/og.png` (the hero at 1200x630) by hand.
 
-`public/app-*.webp` are screenshots of the real interface (v0.1.19) with example files and the
-app's own labels, such as the names and sizes of the speech models. Replace them when those screens
-change.
+`public/app-*.webp` are screenshots of the real interface (v0.1.19, and v0.1.20 for the Image tab)
+with example files and the app's own labels, such as the names and sizes of the speech models.
+Replace them when those screens change.
 
 ## 5. Testing checklist
 
@@ -106,7 +107,7 @@ change.
       tiles and stays on the screen; no tile is lost between two pictures; the finished pictures
       rest; the lock comes out bit by bit; the film leaves its page in order; a phone rests on a
       whole cake; no tile crosses the lower edge of a phone's stage; the corkscrew stands clear of
-      the blade; printing keeps the reader's place; the page mentions replaced photos
+      the blade; printing keeps the reader's place; the page says what happens when a name is taken
 - [x] The page looks right at 1920x1080, 1440x900, 1024x768, 768x1024, 844x390, 390x844 and 360x740
 - [x] Reduced motion, no JavaScript, contrast themes, 200% browser text and paper show all the text
 
